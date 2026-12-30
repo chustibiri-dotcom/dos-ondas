@@ -5,11 +5,13 @@
 import { SR, make, bell as makeBell } from './synth.js';
 import { levelAt, phaseAt } from './timing.js';
 import { wav } from './wav.js';
+import { PREFIX, pieceLayers } from './pieces.js';
 
 const CLIP = 180, TONE = 0.14, cache = new Map(), curve = v => v * v;
 let worker, waiting = new Map();
 function layersOf(id) {
   if (id === 'nada' || !id) return Promise.resolve([]);
+  if (id.startsWith(PREFIX)) return pieceLayers(id.slice(PREFIX.length));
   if (!cache.has(id)) {
     cache.set(id, new Promise((ok, no) => {
       const here = () => setTimeout(() => { try { ok(make(id)); } catch (e) { no(e); } }, 30);
@@ -51,7 +53,20 @@ export class Engine extends EventTarget {
   }
   label(title, artist) { try { navigator.mediaSession.metadata = new MediaMetadata({ title, artist, album: 'Dos Ondas', artwork: [{ src: new URL('../iconos/app-512.png', import.meta.url).href, sizes: '512x512', type: 'image/png' }] }); } catch { /* sin pantalla de bloqueo */ } }
 
-  // Debe llamarse desde un toque: iOS solo deja arrancar el sonido así.
+  // iOS solo deja sonar tras un toque. Se llama en el toque cuando el sonido va a llegar unos segundos después.
+  prime() {
+    if (this.state === 'pausa') this.stop(); if (this.state !== 'parado') return;
+    if (this.mode === 'directo') { this.#context(); this.#ctx.resume(); if (this.#out.stream) { this.#el.srcObject = this.#out.stream; this.#el.play().catch(() => {}); } }
+    else { this.#el.srcObject = null; this.#el.src = this.#silent(); this.#el.loop = true; this.#el.play().catch(() => {}); }
+  }
+  release() { if (this.state === 'parado') this.#el.pause(); }
+  #silent() { return this.#urls.silent ??= URL.createObjectURL(wav({ numberOfChannels: 2, sampleRate: 8000, length: 4000, getChannelData: () => new Float32Array(4000) })); }
+  #context() {
+    if (this.#ctx) return; this.#ctx = new (globalThis.AudioContext ?? globalThis.webkitAudioContext)({ latencyHint: 'playback' });
+    // Sin conexión con el altavoz del contexto: WebKit solo mantiene vivo en segundo plano el audio que sale por un <audio>.
+    if (this.#ctx.createMediaStreamDestination) { this.#out = this.#ctx.createMediaStreamDestination(); this.#out.channelCount = 2; } else this.#out = this.#ctx.destination;
+  }
+  // Debe llamarse desde un toque, o después de prime().
   async start(mix, plan, from = 0) {
     const run = ++this.#run; this.#drop(); this.mix = { ...mix }; this.plan = plan; this.#from = from; this.#rung = from ? plan.bells.filter(t => t <= from).length : 0; this.#set('prepara');
     try {
@@ -61,20 +76,25 @@ export class Engine extends EventTarget {
     } catch (e) { if (run === this.#run) { this.#drop(); this.#set('parado'); this.dispatchEvent(new CustomEvent('fallo', { detail: e })); } }
   }
   async #live(run, from) {
-    if (!this.#ctx) {
-      this.#ctx = new (globalThis.AudioContext ?? globalThis.webkitAudioContext)({ latencyHint: 'playback' });
-      // Sin conexión con el altavoz del contexto: WebKit solo mantiene vivo en segundo plano el audio que sale por un <audio>.
-      if (this.#ctx.createMediaStreamDestination) { this.#out = this.#ctx.createMediaStreamDestination(); this.#out.channelCount = 2; } else this.#out = this.#ctx.destination;
-    }
-    const ctx = this.#ctx, ready = ctx.resume();
+    this.#context(); const ctx = this.#ctx, ready = ctx.resume();
     if (this.#out.stream) { this.#el.loop = false; this.#el.srcObject = this.#out.stream; await this.#el.play(); }
     await ready;
     const [a, b] = await Promise.all([layersOf(this.mix.bg), layersOf(this.mix.bg2)]); if (run !== this.#run) return;
-    const m = this.mix, g = this.#g = { src: [] };
+    const m = this.mix, g = this.#g = { src: [], slot: {} };
     g.bell = gain(ctx, 1, this.#out); g.bgPlan = gain(ctx, 0, this.#out); g.tonePlan = gain(ctx, 0, this.#out);
     g.one = gain(ctx, curve(m.vol), g.bgPlan); g.two = gain(ctx, curve(m.vol2), g.bgPlan); g.tone = gain(ctx, curve(m.pulse) * TONE, g.tonePlan);
-    g.src.push(...playLayers(ctx, a, g.one), ...playLayers(ctx, b, g.two)); g.osc = tones(ctx, m.base, m.hz, g.tone); g.src.push(...g.osc);
+    this.#fill('one', a, 0); this.#fill('two', b, 0); g.osc = tones(ctx, m.base, m.hz, g.tone); g.src.push(...g.osc);
     this.#schedule(from);
+  }
+  // Pone un fondo en su sitio y retira el que hubiera, fundiéndolos. Cada uno lleva su fundido de entrada y el de salida por separado.
+  #fill(name, layers, secs) {
+    const ctx = this.#ctx, g = this.#g, t = ctx.currentTime + 0.02, old = g.slot[name], out = gain(ctx, 1, g[name]), into = gain(ctx, secs ? 0 : 1, out), wave = f => Float32Array.from({ length: 65 }, (_, i) => f(i / 64 * Math.PI / 2));
+    const src = playLayers(ctx, layers, into); g.src.push(...src); g.slot[name] = { out, src }; if (!secs) return; into.gain.setValueCurveAtTime(wave(Math.sin), t, secs);
+    if (old) { old.out.gain.setValueCurveAtTime(wave(Math.cos), t, secs); for (const s of old.src) s.stop(t + secs + 0.1); if (old.src[0]) old.src[0].onended = () => old.out.disconnect(); g.src = g.src.filter(s => !old.src.includes(s)); (g.gone ??= []).push(...old.src); }
+  }
+  async #change(name, id, secs) {
+    const run = this.#run, key = name === 'one' ? 'bg' : 'bg2';
+    try { const layers = await layersOf(id); if (run === this.#run && this.#g && this.mix[key] === id) this.#fill(name, layers, secs); } catch (e) { if (run === this.#run) this.dispatchEvent(new CustomEvent('fallo', { detail: e })); }
   }
   #schedule(from) { // todo el plan queda escrito en el reloj del audio; no depende de que la página esté despierta
     const ctx = this.#ctx, g = this.#g, now = ctx.currentTime + 0.05, plan = this.plan; this.#t0 = now - from;
@@ -88,18 +108,18 @@ export class Engine extends EventTarget {
     if (at.length) { const b = this.bellBuffer ??= buffer(ctx, makeBell()); for (const t of at) if (t > from || (!from && !t)) { const s = ctx.createBufferSource(); s.buffer = b; s.connect(g.bell); s.start(this.#t0 + t + (t ? 0 : 0.1)); g.bells.push(s); } }
   }
   async #clip(kind) {
-    const m = this.mix, down = Math.min(60, Math.max(...this.plan.points.slice(-2).map((p, i, a) => a[1][0] - a[0][0])) || 6), secs = kind === 'fin' ? down : CLIP, rate = 44100;
+    const m = this.mix, down = Math.min(60, Math.max(...this.plan.points.slice(-2).map((p, i, a) => a[1][0] - a[0][0])) || 6), [a, b] = await Promise.all([layersOf(m.bg), layersOf(m.bg2)]), song = m.bg?.startsWith(PREFIX) && a[0]?.[0].length / SR; // con una pieza, el fragmento dura lo que ella y así no se corta a medias
+    const secs = kind === 'fin' ? down : song || CLIP, rate = song ? SR : 44100;
     const ctx = new (globalThis.OfflineAudioContext ?? globalThis.webkitOfflineAudioContext)(2, Math.round(secs * rate), rate), all = gain(ctx, 0, ctx.destination), p = all.gain;
     p.setValueAtTime(0, 0); p.linearRampToValueAtTime(1, kind === 'fin' ? 0.3 : 1.2); if (kind !== 'fin') p.setValueAtTime(1, secs - 1.2); p.linearRampToValueAtTime(0, secs);
-    const bg = gain(ctx, kind === 'off' ? 0.45 : 1, all), [a, b] = await Promise.all([layersOf(m.bg), layersOf(m.bg2)]);
+    const bg = gain(ctx, kind === 'off' ? 0.45 : 1, all);
     playLayers(ctx, a, gain(ctx, curve(m.vol), bg)); playLayers(ctx, b, gain(ctx, curve(m.vol2), bg)); if (kind !== 'off') tones(ctx, m.base, m.hz, gain(ctx, curve(m.pulse) * TONE, all));
     return URL.createObjectURL(wav(await ctx.startRendering()));
   }
   #want(t) { const p = this.plan; if (p.total !== Infinity && t >= p.total - this.#down()) return 'fin'; return phaseAt(p, t).kind; }
   #down() { const p = this.plan.points; return Math.min(60, p.at(-1)[0] - p.at(-2)[0]); }
   async #block(run) {
-    const silent = this.#urls.silent ??= URL.createObjectURL(wav({ numberOfChannels: 2, sampleRate: 8000, length: 4000, getChannelData: () => new Float32Array(4000) }));
-    this.#el.srcObject = null; this.#el.src = silent; this.#el.loop = true; const go = [this.#el.play()];
+    this.#el.srcObject = null; this.#el.src = this.#silent(); this.#el.loop = true; const go = [this.#el.play()];
     if (this.plan.bells.length) { this.#bellEl.src = this.#urls.bell ??= (() => { const [l, r] = makeBell(); return URL.createObjectURL(wav({ numberOfChannels: 2, sampleRate: SR, length: l.length, getChannelData: c => c ? r : l })); })(); this.#bellEl.muted = true; go.push(this.#bellEl.play().then(() => { this.#bellEl.pause(); this.#bellEl.currentTime = 0; this.#bellEl.muted = false; })); }
     await Promise.all(go); this.#kind = null;
     for (const k of new Set([...this.plan.phases.map(p => p.kind), ...(this.plan.total === Infinity ? [] : ['fin'])])) { const u = await this.#clip(k); if (run !== this.#run) { URL.revokeObjectURL(u); return; } this.#urls[k] = u; }
@@ -121,11 +141,14 @@ export class Engine extends EventTarget {
     if (this.mode === 'directo') { this.#schedule(0.001); this.#t0 = this.#ctx.currentTime; } else this.start(this.mix, plan);
     this.#tick();
   }
-  update(mix) { // mandos: en directo al momento; en bloque hay que volver a grabar
+  update(mix, secs = 1.5) { // mandos: en directo al momento; en bloque hay que volver a grabar
     const old = this.mix; this.mix = { ...mix }; if (!this.#g || this.mode !== 'directo') { if (this.mode === 'bloque' && this.state === 'suena') { clearTimeout(this.redo); this.redo = setTimeout(() => this.state === 'suena' && this.start(this.mix, this.plan, this.elapsed), 600); } return; }
-    if (old.bg !== mix.bg || old.bg2 !== mix.bg2) { if (this.state === 'suena') this.start(mix, this.plan, Math.max(this.elapsed, 0.001)); return; }
+    if (old.bg !== mix.bg) this.#change('one', mix.bg, secs); if (old.bg2 !== mix.bg2) this.#change('two', mix.bg2, secs);
     const t = this.#ctx.currentTime, to = (p, v) => p.setTargetAtTime(v, t, 0.06), g = this.#g;
     to(g.one.gain, curve(mix.vol)); to(g.two.gain, curve(mix.vol2)); to(g.tone.gain, curve(mix.pulse) * TONE); g.osc.forEach((o, i) => to(o.frequency, mix.base + (i ? 1 : -1) * mix.hz / 2));
+  }
+  refresh(secs = 3) { // la pieza que suena ha cambiado por dentro (se ha borrado la que se alternaba con ella)
+    if (this.state !== 'suena') return; if (this.mode === 'directo') this.#change('one', this.mix.bg, secs); else this.start(this.mix, this.plan, this.elapsed);
   }
   async pause() { if (this.state !== 'suena') return; this.#from = this.elapsed; this.#set('pausa'); this.#el.pause(); this.#bellEl.pause(); if (this.mode === 'directo') await this.#ctx.suspend(); }
   async resume() {
@@ -135,7 +158,7 @@ export class Engine extends EventTarget {
   stop() { this.#run++; this.#from = 0; this.#drop(); this.#set('parado'); }
   #drop() {
     clearInterval(this.#timer); clearTimeout(this.redo); this.#el.pause(); this.#bellEl.pause();
-    if (this.#g) { for (const s of [...this.#g.src, ...(this.#g.bells ?? [])]) { try { s.stop(); } catch { /* no empezó */ } s.disconnect(); } for (const k of ['bell', 'bgPlan', 'tonePlan']) this.#g[k].disconnect(); this.#g = null; }
+    if (this.#g) { for (const s of [...this.#g.src, ...(this.#g.gone ?? []), ...(this.#g.bells ?? [])]) { try { s.stop(); } catch { /* no empezó */ } s.disconnect(); } for (const k of ['bell', 'bgPlan', 'tonePlan']) this.#g[k].disconnect(); this.#g = null; }
     for (const k of ['on', 'off', 'fin']) if (this.#urls[k]) { URL.revokeObjectURL(this.#urls[k]); delete this.#urls[k]; }
   }
   // Prueba de auriculares: un tono en un solo oído.

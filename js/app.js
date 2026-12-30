@@ -2,10 +2,13 @@ import { goals, sounds, timerName } from './catalog.js';
 import { buildPlan, phaseAt, clock } from './timing.js';
 import { Engine } from './engine.js';
 import { rings } from './rings.js';
+import { initStudio } from './studio.js';
+import { PREFIX, listPieces } from './pieces.js';
 
 const $ = id => document.getElementById(id), KEY = 'dosondas.v1', PLAY = 'M16 9v30l24-15z', PAUSE = 'M13 10h8v28h-8zM27 10h8v28h-8z';
 const fresh = g => ({ bg: goals[g].sounds[0], bg2: '', vol: 70, vol2: 40, pulse: goals[g].pulse * 100, hz: goals[g].hz, timer: goals[g].timer, every: false });
-let db = { goal: 'concentrar', now: {}, saved: [], block: false };
+let db = { goal: 'concentrar', now: {}, saved: [], block: false, ai: {} };
+for (const p of await listPieces()) sounds[PREFIX + p.id] = [p.name, p.plan.request]; // antes de leer lo guardado, que puede usarlas
 try { const old = JSON.parse(localStorage.getItem(KEY)); if (old && goals[old.goal]) db = { ...db, ...old }; } catch { /* primera vez o almacenamiento cerrado */ }
 for (const g in goals) { db.now[g] = { ...fresh(g), ...db.now[g] }; if (!sounds[db.now[g].bg]) db.now[g].bg = goals[g].sounds[0]; if (!sounds[db.now[g].bg2]) db.now[g].bg2 = ''; }
 db.saved = db.saved.filter(s => goals[s.goal] && sounds[s.mix?.bg]);
@@ -38,11 +41,12 @@ function render() {
   const g = goals[db.goal], s = cur(); document.documentElement.dataset.goal = db.goal;
   document.querySelector('meta[name=theme-color]').content = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim();
   $('goals').replaceChildren(...Object.entries(goals).map(([k, v]) => button(v.name, k === db.goal, () => goTo(k))));
-  $('timers').replaceChildren(...g.timers.map(t => { const b = button(timerName(t), t === s.timer, () => pickTime({ timer: t })), m = t.match(/^(\d+)x(\d+)\/(\d+)$/); if (m) b.setAttribute('aria-label', `${m[1]} bloques de ${m[2]} minutos con descansos de ${m[3]}`); return b; }));
+  const times = g.timers.includes(s.timer) ? g.timers : [s.timer, ...g.timers];
+  $('timers').replaceChildren(...times.map(t => { const b = button(timerName(t), t === s.timer, () => pickTime({ timer: t })), m = t.match(/^(\d+)x(\d+)\/(\d+)$/); if (m) b.setAttribute('aria-label', `${m[1]} bloques de ${m[2]} minutos con descansos de ${m[3]}`); return b; }));
   $('every-row').hidden = db.goal !== 'meditar'; $('every').checked = s.every;
   const list = all ? [...g.sounds, ...Object.keys(sounds).filter(k => !g.sounds.includes(k))] : g.sounds.includes(s.bg) ? g.sounds : [...g.sounds, s.bg];
   $('sounds').replaceChildren(...list.map(k => button(sounds[k][0], k === s.bg, () => pickSound(k), sounds[k][1]))); $('more').textContent = all ? 'Ver solo los recomendados' : 'Ver todos los fondos';
-  $('bg2').replaceChildren(new Option('Ninguno', ''), ...Object.keys(sounds).filter(k => k !== 'nada').map(k => new Option(sounds[k][0], k))); $('bg2').value = s.bg2;
+  $('bg2').replaceChildren(new Option('Ninguno', ''), ...Object.keys(sounds).filter(k => k !== 'nada' && (!k.startsWith(PREFIX) || k === s.bg2)).map(k => new Option(sounds[k][0], k))); $('bg2').value = s.bg2;
   [$('hz').min, $('hz').max, $('hz').step] = g.range; for (const k of ['vol', 'vol2', 'pulse', 'hz']) $(k).value = s[k];
   $('mine').hidden = !db.saved.length;
   $('saved').replaceChildren(...db.saved.map((m, i) => { const row = document.createElement('div'); row.className = 'mix-row'; const del = button('Borrar', null, () => { const [old] = db.saved.splice(i, 1); keep(); render(); undo(old, i); }); del.className = 'quiet'; del.setAttribute('aria-label', `Borrar ${m.name}`); row.append(button(m.name, null, () => load(m), [goals[m.goal].name, sounds[m.mix.bg][0], sounds[m.mix.bg2]?.[0], timerName(m.mix.timer)].filter(Boolean).join(', ')), del); return row; }));
@@ -79,7 +83,25 @@ engine.addEventListener('estado', paint); engine.addEventListener('tic', status)
 engine.addEventListener('final', () => { playing = null; paint(); });
 engine.addEventListener('fallo', () => { paint(); say('No se ha podido iniciar el sonido. Toca otra vez el botón de reproducir.'); });
 engine.addEventListener('cortado', () => { db.block = true; $('block').checked = true; keep(); paint(); say('iOS ha cortado el sonido con la app en segundo plano. He activado el modo para pantalla bloqueada: toca reproducir para seguir donde estabas.'); });
+
+// ---- lo que hace «Dime qué vas a hacer» con el reproductor
+function applyPlan(p) {
+  const live = engine.state === 'suena' && playing === p.goal; if (!live && !idle()) engine.stop(); db.goal = p.goal; Object.assign(cur(), { bg: p.sound, bg2: '', hz: p.hz }, p.minutes ? { timer: String(p.minutes) } : {}); all = false; keep();
+  if (live) { engine.update(mixOf(p.goal), 3); if (p.minutes) engine.replan(planOf(p.goal)); engine.label(sounds[p.sound][0], goals[p.goal].name); } else { playing = null; play(); } render();
+}
+function putPiece(p, secs) {
+  const g = p.plan.goal, live = engine.state === 'suena' && playing === g; if (!live && !idle()) engine.stop(); db.goal = g; Object.assign(cur(), { bg: PREFIX + p.id, bg2: p.plan.sound, vol2: 35, hz: p.plan.hz }); all = false; keep();
+  if (live) { engine.update(mixOf(g), secs); engine.label(p.name, goals[g].name); } else { playing = null; play(); } render();
+}
+const waiting = (p, kin) => engine.state === 'suena' && playing === p.goal && [p.sound, ...kin.map(k => PREFIX + k.id)].includes(cur().bg); // sigue sonando el fondo que preparó, o una pieza hermana
+function forget(id) { // al borrar una pieza se quita de donde se use; devuelve lo necesario para deshacer
+  const back = { now: structuredClone(db.now), saved: [...db.saved] }; if (!idle() && [cur().bg, cur().bg2].includes(id)) { engine.stop(); playing = null; }
+  for (const k in goals) { if (db.now[k].bg === id) db.now[k].bg = goals[k].sounds[0]; if (db.now[k].bg2 === id) db.now[k].bg2 = ''; } db.saved = db.saved.filter(m => m.mix.bg !== id && m.mix.bg2 !== id); keep(); render(); return back;
+}
+function regroup(kin) { if (kin.some(k => PREFIX + k.id === cur().bg)) engine.refresh(); }
+function restore(back) { db.saved = back.saved; if (idle()) db.now = back.now; keep(); render(); }
 const watch = new IntersectionObserver(([e]) => { seen = e.isIntersecting; status(); }, { threshold: 0.35 }); watch.observe($('player'));
-render(); paint();
+render();
+const studio = await initStudio({ engine, options: db.ai, keep, applyPlan, putPiece, waiting, forget, restore, regroup, say, button }); render(); studio.resume();
 if ('serviceWorker' in navigator && isSecureContext) navigator.serviceWorker.register('sw.js').catch(() => { /* sin copia local; la app funciona con red */ });
 globalThis.dosOndas = engine;

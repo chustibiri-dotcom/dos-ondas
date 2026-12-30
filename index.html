@@ -29,6 +29,13 @@
   </section>
   <p id="note" role="status" hidden></p>
   <div id="desk">
+    <section id="ask" aria-labelledby="h-ask"><h3 id="h-ask">Dime qué vas a hacer</h3>
+      <form id="ask-form"><label for="ask-text" hidden>Qué vas a hacer</label><textarea id="ask-text" rows="2" maxlength="300" placeholder="Voy a leer una novela durante una hora"></textarea><button id="ask-go">Preparar el ambiente</button></form>
+      <p id="ask-status" role="status" hidden></p><progress id="ask-bar" max="1" hidden aria-label="Creando la música"></progress>
+      <div id="plan" hidden><h4 id="plan-title"></h4><p id="plan-why"></p><details><summary>Ver o cambiar la descripción de la música</summary><textarea id="plan-music" rows="7" aria-label="Descripción de la música"></textarea></details><button id="plan-make" class="main" type="button"></button></div>
+      <div id="pieces" hidden><h4>Tus piezas</h4><div id="piece-list"></div></div>
+      <button id="ask-setup" class="quiet" type="button">Modelos y clave</button>
+    </section>
     <section aria-labelledby="h-time"><h3 id="h-time">Duración</h3><div id="timers" class="chips"></div><p id="rest" hidden></p>
       <label id="every-row" class="check"><input type="checkbox" id="every"><span>Campana cada 5 minutos</span></label></section>
     <section aria-labelledby="h-bg"><h3 id="h-bg">Fondo</h3><div id="sounds"></div><button id="more" class="quiet">Ver todos los fondos</button></section>
@@ -57,6 +64,16 @@
   <p>Un oído recibe, por ejemplo, 200 Hz y el otro 240 Hz. Al juntarlos, el cerebro percibe una vibración de 40 Hz. Los estudios dan resultados desiguales: a unas personas les ayuda y otras no notan nada. Si te molesta, baja la intensidad a cero y quédate con el fondo.</p>
   <h3>Precauciones</h3>
   <p>Escúchalo a volumen bajo y no lo uses al conducir. Si has tenido convulsiones o te aparecen pitidos en los oídos, consulta antes con tu médico. Esta app no trata ningún problema de salud.</p>
+</dialog>
+<dialog id="setup" aria-labelledby="h-setup">
+  <form method="dialog"><h2 id="h-setup">Modelos y clave</h2><button class="quiet">Cerrar</button></form>
+  <form id="key-form"><label class="field"><span>Tu clave de Venice</span><span class="line"><input id="key" type="password" placeholder="Pega aquí tu clave" autocomplete="off" autocapitalize="off" spellcheck="false"><button>Conectar</button></span></label><p id="key-status" role="status"></p></form>
+  <details id="key-help"><summary>Cómo conseguirla</summary><ol><li>Entra en <a href="https://venice.ai/settings/api" target="_blank" rel="noopener noreferrer">venice.ai, Ajustes, API</a> con tu cuenta.</li><li>Crea una clave de tipo «Inference Only» y ponle un límite de gasto («Epoch Consumption Limits»).</li><li>Cópiala y pégala aquí. Se guarda solo en este dispositivo y solo se envía a Venice.</li></ol></details>
+  <label class="field"><span>Quién piensa el ambiente</span><select id="m-text"></select><small id="n-text"></small></label>
+  <label class="field"><span>Quién crea la música</span><select id="m-music"></select><small id="n-music"></small></label>
+  <label class="field" id="len-row"><span>Largo de la pieza</span><select id="m-len"><option value="1">1 minuto</option><option value="2">2 minutos</option><option value="3">3 minutos</option></select></label>
+  <label class="check"><input type="checkbox" id="m-now"><span>Crear la música sin preguntar <b id="m-price"></b></span></label>
+  <p>Lo que escribes se envía a Venice. Los modelos marcados como privados no lo guardan. Los demás, incluidos los de música, son de otras empresas: reciben el texto, pero no quién eres.</p>
 </dialog>
 <script type="module" src="js/app.js"></script>
 </body>

@@ -1,3 +1,4 @@
+// Las piezas creadas se añaden aquí al abrir la app, como «pieza:id».
 export const sounds = {
   verde: ['Ruido verde', 'Medios suaves, como un follaje denso'],
   marron: ['Ruido marrón', 'Grave y envolvente, tapa voces'],

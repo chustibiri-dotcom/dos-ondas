@@ -4,13 +4,16 @@ App web para iPhone con fondos sonoros y pulsos binaurales. Cuatro objetivos: co
 
 - **16 fondos** generados en el propio móvil (`js/synth.js`), sin grabaciones de nadie, y la opción de oír solo el pulso.
 - **Pulso ajustable:** cada oído recibe un tono y la diferencia entre ambos es el pulso. Necesita auriculares.
+- **Dime qué vas a hacer:** escribes «voy a leer una novela» y un modelo de texto elige objetivo, pulso, fondo y música. Suena un fondo de la app en unos segundos y, si pides la pieza, entra cuando está lista. Usa [Venice](https://venice.ai) con tu propia clave.
 - **Duración:** minutos sueltos, bloques de estudio con descansos, campanas y apagado gradual.
-- **Mezclas guardadas** en el dispositivo. Sin cuentas y sin conexión.
+- **Mezclas guardadas** en el dispositivo. Sin cuentas. Todo funciona sin conexión, salvo crear piezas nuevas.
 
 ## Decisiones
 
 - **App web y no nativa:** se instala desde Safari, sin Mac ni App Store.
-- **Dos modos de sonido** (`js/engine.js`): el directo responde al instante; el de pantalla bloqueada prepara fragmentos de tres minutos. Si iOS corta el directo, la app cambia sola al volver.
+- **Dos modos de sonido** (`js/engine.js`): el directo responde al instante; el de pantalla bloqueada prepara fragmentos de tres minutos, o de lo que dure la pieza. Si iOS corta el directo, la app cambia sola al volver.
+- **Una pieza pagada no se pierde ni se paga dos veces** (`js/studio.js`): el encargo nunca se repite. Si se corta la red o se cierra la app, se recoge al volver.
+- **La lista de modelos y los precios vienen de Venice en cada momento** (`js/models.js`). Aquí solo está cuáles se recomiendan.
 - **Sin promesas médicas:** los estudios sobre pulsos binaurales dan resultados desiguales.
 
 ## Ponerla en el iPhone
@@ -21,11 +24,18 @@ App web para iPhone con fondos sonoros y pulsos binaurales. Cuatro objetivos: co
 
 Instálala antes de guardar mezclas: lo que se guarda en Safari no pasa a la app instalada.
 
+## Conectar Venice
+
+1. En <https://venice.ai/settings/api>, crear una clave *Inference Only* con un límite de gasto (*Epoch Consumption Limits*).
+2. En la app, *Modelos y clave*, pegarla y tocar *Conectar*.
+
+La clave se guarda solo en el dispositivo y solo se envía a Venice. El precio sale en el botón antes de crear.
+
 Al cambiar cualquier archivo, sube `VERSION` en `sw.js`.
 
 ## Pruebas
 
-`npm test` (sonido y tiempos). Con la carpeta servida en local: `node pruebas/navegador.cjs http://127.0.0.1:8123/ capturas`.
+`npm test` (sonido, tiempos, modelos y bucle). Con la carpeta servida en local: `node pruebas/navegador.cjs http://127.0.0.1:8123/ capturas` y `node pruebas/estudio.cjs http://127.0.0.1:8123/ capturas`. La segunda usa un Venice simulado y no gasta.
 
 Letra: Familjen Grotesk, licencia SIL OFL (`fuentes/OFL.txt`).
 

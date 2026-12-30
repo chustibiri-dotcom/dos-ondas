@@ -4,7 +4,7 @@ const job = async (b, name, f, opt = {}) => {
   const c = await b.newContext({ ...devices['iPhone 14'], locale: 'es-ES', ...opt }), p = await c.newPage(), errs = [];
   p.on('pageerror', e => errs.push(e.message)); p.on('console', m => m.type() === 'error' && errs.push(m.text()));
   await p.addInitScript(() => { const A = Audio; window.els = []; window.Audio = function () { const e = new A(); els.push(e); return e; }; });
-  try { await p.goto(URL_); await f(p, c); assert.deepEqual(errs, []); console.log('ok  ', name); } catch (e) { console.log('FALLO', name, e.message.slice(0, 500), errs); process.exitCode = 1; } await c.close();
+  try { await p.goto(URL_); await p.waitForFunction(() => window.dosOndas); await f(p, c); assert.deepEqual(errs, []); console.log('ok  ', name); } catch (e) { console.log('FALLO', name, e.message.slice(0, 500), errs); process.exitCode = 1; } await c.close();
 };
 const st = (p, s, t = 25000) => p.waitForFunction(s => dosOndas.state === s, s, { timeout: t });
 const wide = p => p.evaluate(() => document.documentElement.scrollWidth - innerWidth);
@@ -46,7 +46,7 @@ const listen = p => p.evaluate(async () => {
       await vis(true); await p.evaluate(() => els[0].pause()); await p.waitForTimeout(6600); await vis(false); assert.equal(await p.evaluate(() => dosOndas.mode + dosOndas.state), 'bloqueparado'); assert.match(await p.textContent('#note'), /iOS ha cortado/); await p.screenshot({ path: `${OUT}/8-aviso.png` });
       await p.tap('#play'); await st(p, 'suena'); assert.ok(await p.evaluate(() => dosOndas.elapsed) > 5); assert.ok(await p.evaluate(() => els[0].src.startsWith('blob:') && !els[0].paused));
     }),
-    job(b, 'sin conexión', async (p, c) => { await p.evaluate(() => navigator.serviceWorker.ready); await p.waitForFunction(async () => (await (await caches.open((await caches.keys())[0])).keys()).length >= 16); await c.setOffline(true); await p.reload(); await p.tap('#play'); await st(p, 'suena'); }),
+    job(b, 'sin conexión', async (p, c) => { await p.evaluate(() => navigator.serviceWorker.ready); await p.waitForFunction(async () => (await (await caches.open((await caches.keys())[0])).keys()).length >= 23); await c.setOffline(true); await p.reload(); await p.tap('#play'); await st(p, 'suena'); }),
     job(b, 'ordenador', async p => { await p.waitForTimeout(300); assert.ok(await wide(p) <= 0); await p.screenshot({ path: `${OUT}/9-ancho.png` }); }, { viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1, isMobile: false }),
   ]); await b.close();
 })();
