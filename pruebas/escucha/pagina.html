@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8"><title>Prueba de escucha</title>
+<meta name="claude:search" content="Prueba de escucha a ciegas de Dos Ondas: tres piezas instrumentales para leer, llamadas A, B y C, que se repiten en bucle. Se escuchan, se salta al punto donde se repiten y se añade un fondo con pulso binaural. Página de color teja con tres discos grandes.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+@font-face{font-family:Familjen;src:url(familjen.woff2) format("woff2");font-weight:400 700}
+:root{--bg:#0e6b70;--deep:#08474b;--soft:#177a7f;--ink:#e6faf3;--card:#d2f2e6;color-scheme:dark}
+*{box-sizing:border-box;min-width:0}body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 Familjen,system-ui,sans-serif}
+main{max-width:760px;margin:auto;padding:28px 20px 48px}h1{font-size:34px;line-height:1.05;margin:0 0 10px}p{margin:0 0 14px;max-width:60ch}
+#discs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:26px 0 10px}
+#discs button{aspect-ratio:1;border-radius:50%;border:0;background:var(--deep);color:var(--ink);font:700 clamp(38px,12vw,72px)/1 Familjen,sans-serif;cursor:pointer}
+#discs [aria-pressed=true]{background:var(--card);color:var(--deep)}
+#state{min-height:52px;font-weight:600;text-align:center;max-width:none}
+#bar{height:8px;border-radius:4px;background:var(--soft);overflow:hidden;margin-bottom:18px}#bar i{display:block;height:100%;width:0;background:var(--card)}
+.row{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:26px}.row button{min-height:48px;border:0;border-radius:12px;padding:8px 18px;font:600 17px Familjen,sans-serif;background:var(--soft);color:var(--ink);cursor:pointer}.row button:disabled{opacity:.55;cursor:default}
+label{display:flex;gap:12px;align-items:center;min-height:44px;font-weight:500}input{width:24px;height:24px;accent-color:var(--card);flex:none;margin:0}
+h2{font-size:22px;margin:26px 0 8px}ul{margin:0;padding-inline-start:20px}li{margin-bottom:6px}:focus-visible{outline:3px solid var(--card);outline-offset:3px}
+</style></head><body><main>
+<h1>Tres piezas para leer</h1>
+<p>Las tres salen de la misma descripción, cada una hecha por una IA distinta. Todas se repiten sin fin. Ponte los auriculares y toca una letra.</p>
+<div id="discs"><button id="a" aria-pressed="false" aria-label="Pieza A">A</button><button id="b" aria-pressed="false" aria-label="Pieza B">B</button><button id="c" aria-pressed="false" aria-label="Pieza C">C</button></div>
+<p id="state" role="status">Nada sonando</p><div id="bar" aria-hidden="true"><i></i></div>
+<div class="row"><button id="seam" disabled>Ir a donde se repite</button><button id="stop" disabled>Parar</button></div>
+<label><input type="checkbox" id="under"><span>Añadir ruido marrón y pulso de 14 Hz, como sonaría en la app</span></label>
+<h2>En qué fijarte</h2>
+<ul><li>¿Podrías leer con ella media hora o te pide atención?</li><li>¿Se nota el salto al repetirse?</li><li>¿Suena a instrumentos de verdad? ¿Aparece alguna voz?</li><li>¿Mejora o empeora con el fondo y el pulso?</li></ul>
+</main><script type="module">
+import { make, SR } from './synth.js';
+const $ = i => document.getElementById(i), L = {"a": 144.0, "b": 156.0, "c": 132.0}; let ctx, now, under, run = 0, brown;
+const stopNow = () => { if (!now) return; const n = now, t = ctx.currentTime; now = null; n.g.gain.setTargetAtTime(0, t, 0.15); n.s.stop(t + 1); };
+const marks = id => { for (const k of ['a', 'b', 'c']) $(k).setAttribute('aria-pressed', k === id); $('seam').disabled = $('stop').disabled = !id; };
+const pos = () => { const t = now.from + ctx.currentTime - now.t; return t < 1 + L[now.id] ? t : 1 + (t - 1) % L[now.id]; };
+const mmss = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+function begin(id, buf, from) { stopNow(); const s = ctx.createBufferSource(), g = ctx.createGain(), t = ctx.currentTime; s.buffer = buf; s.loop = true; s.loopStart = 1; s.loopEnd = 1 + L[id]; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.9, t + 0.6); s.connect(g).connect(ctx.destination); s.start(t, from); now = { id, buf, s, g, t, from }; marks(id); below(); }
+async function play(id) {
+  const me = ++run; ctx ??= new AudioContext(); try { navigator.audioSession.type = 'playback'; } catch {} ctx.resume(); if (now?.id === id) return; marks(id); $('state').textContent = `Cargando la pieza ${id.toUpperCase()}`;
+  try { const buf = await ctx.decodeAudioData(await (await fetch(`${id}.mp3`)).arrayBuffer()); if (me === run) begin(id, buf, 0); } catch { if (me === run) { stopNow(); marks(null); below(); $('state').textContent = 'No se ha podido cargar. Toca la letra otra vez.'; } }
+}
+function below() {
+  const want = $('under').checked && now; if (!want) { under?.forEach(n => n.stop()); under = null; return; } if (under) return;
+  const [l] = brown ??= make('marron'), b = ctx.createBuffer(2, l[0].length, SR), s = ctx.createBufferSource(), g = ctx.createGain(), m = ctx.createChannelMerger(2), tg = ctx.createGain(); l.forEach((c, i) => b.copyToChannel(c, i));
+  s.buffer = b; s.loop = true; g.gain.value = 0.22; s.connect(g).connect(ctx.destination); s.start(); tg.gain.value = 0.012; m.connect(tg).connect(ctx.destination);
+  under = [s, ...[-7, 7].map((d, i) => { const o = ctx.createOscillator(); o.frequency.value = 146.8 + d; o.connect(m, 0, i); o.start(); return o; })];
+}
+for (const k of ['a', 'b', 'c']) $(k).onclick = () => play(k);
+$('seam').onclick = () => now && begin(now.id, now.buf, L[now.id] - 7); $('stop').onclick = () => { run++; stopNow(); marks(null); below(); $('state').textContent = 'Nada sonando'; $('bar').firstChild.style.width = 0; };
+$('under').onchange = () => ctx && below();
+setInterval(() => { if (!now) return; const p = pos(), left = 1 + L[now.id] - p; $('bar').firstChild.style.width = `${p / (1 + L[now.id]) * 100}%`; $('state').textContent = left < 8 ? `Pieza ${now.id.toUpperCase()}: se repite en ${Math.ceil(left)}` : `Pieza ${now.id.toUpperCase()}, ${mmss(p)} de ${mmss(L[now.id])}`; }, 250);
+globalThis.oir = () => now && { id: now.id, pos: pos(), under: !!under };
+</script></body></html>

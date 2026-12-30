@@ -1,0 +1,85 @@
+import { goals, sounds, timerName } from './catalog.js';
+import { buildPlan, phaseAt, clock } from './timing.js';
+import { Engine } from './engine.js';
+import { rings } from './rings.js';
+
+const $ = id => document.getElementById(id), KEY = 'dosondas.v1', PLAY = 'M16 9v30l24-15z', PAUSE = 'M13 10h8v28h-8zM27 10h8v28h-8z';
+const fresh = g => ({ bg: goals[g].sounds[0], bg2: '', vol: 70, vol2: 40, pulse: goals[g].pulse * 100, hz: goals[g].hz, timer: goals[g].timer, every: false });
+let db = { goal: 'concentrar', now: {}, saved: [], block: false };
+try { const old = JSON.parse(localStorage.getItem(KEY)); if (old && goals[old.goal]) db = { ...db, ...old }; } catch { /* primera vez o almacenamiento cerrado */ }
+for (const g in goals) { db.now[g] = { ...fresh(g), ...db.now[g] }; if (!sounds[db.now[g].bg]) db.now[g].bg = goals[g].sounds[0]; if (!sounds[db.now[g].bg2]) db.now[g].bg2 = ''; }
+db.saved = db.saved.filter(s => goals[s.goal] && sounds[s.mix?.bg]);
+const keep = () => { try { localStorage.setItem(KEY, JSON.stringify(db)); } catch { /* sin guardar */ } };
+
+const engine = new Engine(), art = rings($('rings')); engine.mode = db.block ? 'bloque' : 'directo';
+let all = false, playing = null, seen = true; // playing: objetivo que está sonando
+const cur = () => db.now[db.goal], idle = () => engine.state === 'parado';
+const mixOf = g => { const s = db.now[g]; return { bg: s.bg, bg2: s.bg2, vol: s.vol / 100, vol2: s.vol2 / 100, pulse: s.pulse / 100, hz: s.hz, base: goals[g].base }; };
+const planOf = g => { const s = db.now[g], q = goals[g]; return buildPlan({ timer: s.timer, fade: q.fade, bells: q.bells, every: g === 'meditar' && s.every ? 5 : 0 }); };
+const button = (text, pressed, click, small) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = text; if (pressed != null) b.setAttribute('aria-pressed', pressed); if (small) { const e = document.createElement('small'); e.textContent = small; b.append(e); } b.onclick = click; return b; };
+function say(text) { $('note').textContent = text; $('note').hidden = !text; }
+
+function play(from = 0) { say(''); playing = db.goal; engine.label(sounds[cur().bg][0], goals[db.goal].name); engine.start(mixOf(db.goal), planOf(db.goal), from); }
+function toggle() {
+  if (engine.state === 'suena') engine.pause();
+  else if (engine.state === 'pausa') engine.resume();
+  else if (engine.state === 'parado') play(playing === db.goal ? engine.elapsed : 0);
+}
+function change(patch) { Object.assign(cur(), patch); keep(); if (!idle() && playing === db.goal) engine.update(mixOf(db.goal)); }
+
+function goTo(g) {
+  if (g === db.goal) return; const was = engine.state; if (was !== 'parado') engine.stop(); playing = null; db.goal = g; all = false; keep(); render();
+  if (was === 'suena' || was === 'prepara') play();
+}
+function pickSound(id) { const same = cur().bg === id; change({ bg: id }); if (idle()) play(); else if (engine.state === 'pausa') same ? engine.resume() : play(engine.elapsed); else engine.label(sounds[id][0], goals[db.goal].name); render(); }
+function pickTime(patch) { Object.assign(cur(), patch); keep(); if (engine.state === 'suena') engine.replan(planOf(db.goal)); else if (engine.state !== 'parado') engine.stop(); render(); }
+
+function render() {
+  const g = goals[db.goal], s = cur(); document.documentElement.dataset.goal = db.goal;
+  document.querySelector('meta[name=theme-color]').content = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim();
+  $('goals').replaceChildren(...Object.entries(goals).map(([k, v]) => button(v.name, k === db.goal, () => goTo(k))));
+  $('timers').replaceChildren(...g.timers.map(t => { const b = button(timerName(t), t === s.timer, () => pickTime({ timer: t })), m = t.match(/^(\d+)x(\d+)\/(\d+)$/); if (m) b.setAttribute('aria-label', `${m[1]} bloques de ${m[2]} minutos con descansos de ${m[3]}`); return b; }));
+  $('every-row').hidden = db.goal !== 'meditar'; $('every').checked = s.every;
+  const list = all ? [...g.sounds, ...Object.keys(sounds).filter(k => !g.sounds.includes(k))] : g.sounds.includes(s.bg) ? g.sounds : [...g.sounds, s.bg];
+  $('sounds').replaceChildren(...list.map(k => button(sounds[k][0], k === s.bg, () => pickSound(k), sounds[k][1]))); $('more').textContent = all ? 'Ver solo los recomendados' : 'Ver todos los fondos';
+  $('bg2').replaceChildren(new Option('Ninguno', ''), ...Object.keys(sounds).filter(k => k !== 'nada').map(k => new Option(sounds[k][0], k))); $('bg2').value = s.bg2;
+  [$('hz').min, $('hz').max, $('hz').step] = g.range; for (const k of ['vol', 'vol2', 'pulse', 'hz']) $(k).value = s[k];
+  $('mine').hidden = !db.saved.length;
+  $('saved').replaceChildren(...db.saved.map((m, i) => { const row = document.createElement('div'); row.className = 'mix-row'; const del = button('Borrar', null, () => { const [old] = db.saved.splice(i, 1); keep(); render(); undo(old, i); }); del.className = 'quiet'; del.setAttribute('aria-label', `Borrar ${m.name}`); row.append(button(m.name, null, () => load(m), [goals[m.goal].name, sounds[m.mix.bg][0], sounds[m.mix.bg2]?.[0], timerName(m.mix.timer)].filter(Boolean).join(', ')), del); return row; }));
+  const rest = s.timer.match(/\/(\d+)$/); $('rest').hidden = !rest; if (rest) $('rest').textContent = `Entre bloque y bloque hay ${rest[1]} minutos de descanso: el pulso calla y el fondo baja.`;
+  values(); paint();
+}
+function undo(m, i) { say(`Has borrado «${m.name}». `); const b = button('Deshacer', null, () => { db.saved.splice(i, 0, m); keep(); say(''); render(); }); b.className = 'quiet'; $('note').append(b); $('note').scrollIntoView({ block: 'nearest' }); }
+function load(m) { if (!idle()) engine.stop(); playing = null; db.goal = m.goal; Object.assign(db.now[m.goal], m.mix); keep(); render(); play(); scrollTo({ top: 0, behavior: 'smooth' }); }
+function values() {
+  const s = cur(), pct = v => v ? `${v} %` : 'Apagado'; $('o-vol').textContent = pct(s.vol); $('o-vol2').textContent = pct(s.vol2); $('o-pulse').textContent = pct(s.pulse); $('o-hz').textContent = `${String(s.hz).replace('.', ',')} Hz`; $('vol2-row').hidden = !s.bg2;
+  for (const k of ['vol', 'vol2', 'pulse', 'hz']) { const e = $(k); e.style.setProperty('--p', `${(e.value - e.min) / (e.max - e.min) * 100}%`); }
+}
+function status() {
+  const st = engine.state, s = cur(), plan = st === 'parado' ? planOf(db.goal) : engine.plan, t = playing === db.goal ? engine.elapsed : 0, ph = phaseAt(plan, t), on = st === 'suena', end = t >= plan.total;
+  $('title').textContent = sounds[s.bg][0]; $('time').textContent = plan.total === Infinity ? (t ? clock(Math.floor(t)) : '∞') : clock(Math.min(ph.end - t, ph.end - ph.start));
+  $('phase').textContent = st === 'prepara' ? 'Preparando el sonido' : end ? 'Campana final' : ph.kind === 'off' ? 'Descanso' : ph.of ? `Bloque ${ph.n} de ${ph.of}` : st === 'pausa' ? 'En pausa' : '';
+  for (const [b, i] of [['play', 'icon'], ['mini-play', 'mini-icon']]) { $(b).setAttribute('aria-label', on ? 'Pausar' : 'Reproducir'); $(i).setAttribute('d', on || st === 'prepara' ? PAUSE : PLAY); }
+  $('player').classList.toggle('wait', st === 'prepara'); $('stop').hidden = st === 'parado' && !t;
+  $('mini').hidden = seen || st === 'parado'; $('mini-title').textContent = $('title').textContent; $('mini-time').textContent = $('time').textContent;
+}
+const paint = () => { status(); art.set(engine.state === 'suena', cur().hz); };
+
+$('play').onclick = $('mini-play').onclick = toggle;
+$('stop').onclick = () => { engine.stop(); playing = null; paint(); };
+$('more').onclick = () => { all = !all; render(); };
+$('every').onchange = e => pickTime({ every: e.target.checked });
+for (const k of ['vol', 'vol2', 'pulse', 'hz']) $(k).oninput = e => { change({ [k]: +e.target.value }); values(); if (k === 'hz') art.set(engine.state === 'suena', cur().hz); };
+$('bg2').onchange = e => { change({ bg2: e.target.value }); values(); };
+$('save').onsubmit = e => { e.preventDefault(); const s = cur(), name = $('name').value.trim() || sounds[s.bg][0]; db.saved.unshift({ name, goal: db.goal, mix: { ...s } }); keep(); $('name').value = ''; $('name').blur(); render(); };
+$('help').onclick = () => $('sheet').showModal(); $('sheet').onclick = e => { if (e.target === $('sheet')) $('sheet').close(); };
+$('left').onclick = () => engine.ear(0); $('right').onclick = () => engine.ear(1);
+$('block').checked = db.block; $('block').onchange = e => { const live = engine.state === 'suena', at = engine.elapsed; if (!idle()) engine.stop(); db.block = e.target.checked; keep(); engine.mode = db.block ? 'bloque' : 'directo'; if (live) play(at); else playing = null; };
+engine.addEventListener('estado', paint); engine.addEventListener('tic', status);
+engine.addEventListener('final', () => { playing = null; paint(); });
+engine.addEventListener('fallo', () => { paint(); say('No se ha podido iniciar el sonido. Toca otra vez el botón de reproducir.'); });
+engine.addEventListener('cortado', () => { db.block = true; $('block').checked = true; keep(); paint(); say('iOS ha cortado el sonido con la app en segundo plano. He activado el modo para pantalla bloqueada: toca reproducir para seguir donde estabas.'); });
+const watch = new IntersectionObserver(([e]) => { seen = e.isIntersecting; status(); }, { threshold: 0.35 }); watch.observe($('player'));
+render(); paint();
+if ('serviceWorker' in navigator && isSecureContext) navigator.serviceWorker.register('sw.js').catch(() => { /* sin copia local; la app funciona con red */ });
+globalThis.dosOndas = engine;

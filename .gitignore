@@ -1,0 +1,5 @@
+node_modules/
+.DS_Store
+# Las piezas generadas no se publican
+pruebas/escucha/*.mp3
+pruebas/escucha/*.json
