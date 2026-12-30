@@ -16,7 +16,7 @@ App web para iPhone con fondos sonoros y pulsos binaurales. Cuatro objetivos: co
 ## Ponerla en el iPhone
 
 1. Una sola vez, en este repositorio: *Settings → Pages → Build and deployment → Deploy from a branch*, rama `main`, carpeta `/ (root)` y *Save*.
-2. A los pocos minutos, abrir <https://chustibiri-dotcom.github.io/moongate-sounds-sleep-noise/> en Safari.
+2. A los pocos minutos, abrir <https://chustibiri-dotcom.github.io/dos-ondas/> en Safari.
 3. *Compartir → Añadir a pantalla de inicio*, y abrirla desde el icono.
 
 Instálala antes de guardar mezclas: lo que se guarda en Safari no pasa a la app instalada.
