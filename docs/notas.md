@@ -3,7 +3,7 @@
 ## Decidido
 
 - App original, con nombre, diseño y sonidos propios. Concentrarse y Meditar son lo principal; Dormir, lo que menos se usa.
-- Se usa con auriculares, en un iPhone.
+- Se usa con auriculares, en un iPhone. Confirmado: con la pantalla bloqueada sigue sonando varios minutos.
 
 ## Prueba de escucha (diciembre de 2026)
 
@@ -28,9 +28,25 @@ Hecho en diciembre de 2026. Prueba real con «voy a leer la Milla Verde»: fondo
 - Los altibajos de volumen se suavizan solos (`js/loop.js`).
 - Texto: DeepSeek Flash por defecto, privado y por menos de 0,1 céntimos. Los modelos de música de Venice no son privados: el proveedor recibe la descripción, sin saber de quién es.
 
+## Respirar
+
+Hecho en diciembre de 2026. Los textos de cada ejercicio dicen qué se sabe y enlazan el estudio; están en `js/breath.js`.
+
+- Venice solo pone la voz. Los sonidos de guía, los acordes y la animación son de la app.
+- La música y el fondo suben un poco al llenarse los pulmones y bajan al vaciarse. Los acordes cambian con cada respiración.
+- Como fondo solo se ofrecen los regulares. El mar y las orillas de los otros apartados tienen su propio vaivén y estorban.
+- La activadora lleva su aviso siempre a la vista: respirar rápido puede marear.
+- Cambiar guía, voz o duración no corta la sesión. Cambiar de ejercicio o de ritmo la empieza de nuevo.
+
+### La voz
+
+Provisional: xAI Luna (`tts-xai-v1`, `es-ES`), 29 frases en `voz/luna.mp3` y sus tiempos en `js/voice.js`. Falta que se elija una en la prueba a ciegas de cinco voces. Para cambiarla hay que regrabar las mismas frases.
+
+«Español de España» en la ficha de un modelo no basta: Kokoro Alex y Gradium Sergio pronuncian la z como s. Se comprobó midiendo el brillo de una y otra. Sí distinguen: Gemini Algieba, Sulafat y Vindemiatrix (con la indicación de acento de Madrid) y xAI Luna y Perseus.
+
 ## Por hacer, en este orden
 
-1. Probar en un iPhone que sigue sonando con la pantalla bloqueada, también con una pieza creada.
-2. **Meditación guiada:** el LLM escribe el guion, se revisa y se elige la voz antes de pagar. La voz se genera por partes y la app pone los silencios. Antes, prueba a ciegas de voces con acento de España. Por defecto, un LLM privado.
+1. Elegir la voz y probar las respiraciones en un iPhone, también con la pantalla bloqueada y con una pieza creada de música.
+2. **Meditación guiada:** el LLM escribe el guion, se revisa y se elige la voz antes de pagar. La voz se genera por partes y la app pone los silencios. Con la voz que gane la prueba. Por defecto, un LLM privado.
 
 La clave de Venice se guarda solo en el dispositivo. Nunca va en este repositorio, que es público.

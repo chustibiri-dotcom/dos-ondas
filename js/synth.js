@@ -9,11 +9,11 @@ export function rng(seed) { // mulberry32: mismo número de partida, mismo sonid
 }
 const len = s => Math.round(s * SR);
 // Los movimientos lentos se calculan cada 128 muestras y se unen con rectas.
-const slow = (n, f) => { const m = Math.ceil(n / 128) + 1, k = new Float32Array(m); for (let i = 0; i < m; i++) k[i] = f(i * 128 / SR); return i => { const j = i >> 7, r = (i & 127) / 128; return k[j] + (k[j + 1] - k[j]) * r; }; };
-const stereo = s => [new Float32Array(len(s)), new Float32Array(len(s))];
+export const slow = (n, f) => { const m = Math.ceil(n / 128) + 1, k = new Float32Array(m); for (let i = 0; i < m; i++) k[i] = f(i * 128 / SR); return i => { const j = i >> 7, r = (i & 127) / 128; return k[j] + (k[j + 1] - k[j]) * r; }; };
+export const stereo = s => [new Float32Array(len(s)), new Float32Array(len(s))];
 
 // ---- piezas -------------------------------------------------------------
-function biquad(type, f, q = 0.707) {
+export function biquad(type, f, q = 0.707) {
   const w = TAU * f / SR, c = Math.cos(w), al = Math.sin(w) / (2 * q); let b0, b1, b2;
   if (type === 'lp') { b0 = (1 - c) / 2; b1 = 1 - c; b2 = b0; }
   else if (type === 'hp') { b0 = (1 + c) / 2; b1 = -(1 + c); b2 = b0; }
@@ -22,7 +22,7 @@ function biquad(type, f, q = 0.707) {
   let x1 = 0, x2 = 0, y1 = 0, y2 = 0;
   return x => { const y = b0 * x + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2; x2 = x1; x1 = x; y2 = y1; y1 = y; return y; };
 }
-const color = {
+export const color = {
   white: r => () => r() * 2 - 1,
   pink: r => { let a = 0, b = 0, c = 0; return () => { const w = r() * 2 - 1; a = 0.99765 * a + w * 0.099046; b = 0.963 * b + w * 0.2965164; c = 0.57 * c + w * 1.0526913; return (a + b + c + w * 0.1848) * 0.2; }; },
   brown: r => { let y = 0; return () => (y = y * 0.996 + (r() * 2 - 1) * 0.06) * 1.4; },
@@ -43,7 +43,7 @@ function noise(seconds, seed, kind, filters, mod) {
 function add(to, from, g = 1) { for (let c = 0; c < 2; c++) for (let i = 0; i < to[c].length; i++) to[c][i] += from[c][i % from[c].length] * g; return to; }
 
 // Suma una nota que decae; lo que pasa del final sigue por el principio.
-function ring(out, at, dur, f, g, pan = 0, attack = 0.004, bend = 0) {
+export function ring(out, at, dur, f, g, pan = 0, attack = 0.004, bend = 0) {
   const n = out[0].length, a = Math.round(at * SR), m = len(dur), l = Math.cos((pan + 1) * Math.PI / 4) * g, r = Math.sin((pan + 1) * Math.PI / 4) * g;
   let ph = 0; const k = 6.2 / m, at0 = attack * SR;
   if (!bend) { // seno por rotación, mucho más rápido que Math.sin
@@ -58,7 +58,7 @@ function ring(out, at, dur, f, g, pan = 0, attack = 0.004, bend = 0) {
   }
 }
 // Eco de sala. Da dos vueltas al bucle para que la cola también encaje.
-function room(x, wet = 0.35, decay = 0.8) {
+export function room(x, wet = 0.35, decay = 0.8) {
   return x.map((ch, c) => {
     const n = ch.length, combs = [1187, 1373, 1531, 1693].map(d => ({ b: new Float32Array(d + c * 23), i: 0, z: 0 })), alls = [241, 83].map(d => ({ b: new Float32Array(d + c * 11), i: 0 })), out = new Float32Array(n);
     for (let p = 0; p < 2; p++) for (let i = 0; i < n; i++) {
@@ -80,10 +80,10 @@ function pad(out, notes, g, env = () => 1, seed = 1) {
   }
   return out;
 }
-function bowl(out, at, f, g, pan) {
+export function bowl(out, at, f, g, pan) {
   for (const [m, a, d] of [[1, 1, 15], [1.004, 0.6, 14], [2.71, 0.42, 9], [2.722, 0.25, 8], [5.15, 0.16, 4.5], [8.2, 0.05, 2]]) ring(out, at, d, f * m, a * g, pan, 0.012);
 }
-const D = { D2: 73.42, A2: 110, D3: 146.83, E3: 164.81, Fs3: 185, G3: 196, A3: 220, B3: 246.94, D4: 293.66, E4: 329.63, Fs4: 369.99, A4: 440, B4: 493.88, D5: 587.33, E5: 659.26, A5: 880, B5: 987.77, D6: 1174.66 };
+export const D = { D2: 73.42, A2: 110, D3: 146.83, E3: 164.81, Fs3: 185, G3: 196, A3: 220, B3: 246.94, D4: 293.66, E4: 329.63, Fs4: 369.99, A4: 440, B4: 493.88, D5: 587.33, E5: 659.26, A5: 880, B5: 987.77, D6: 1174.66 };
 
 // Oleaje: una envolvente por ola, periódica en el bucle.
 const swell = (T, waves, sharp) => t => {

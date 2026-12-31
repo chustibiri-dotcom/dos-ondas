@@ -16,6 +16,6 @@ for (const id of Object.keys(recipes)) test(`fondo ${id}`, t => {
 });
 test('catálogo completo', () => {
   for (const id of Object.keys(recipes)) assert.ok(sounds[id], id);
-  for (const g of Object.values(goals)) { for (const s of g.sounds) assert.ok(s === 'nada' || recipes[s], s); assert.ok(g.timers.includes(g.timer)); assert.ok(g.hz >= g.range[0] && g.hz <= g.range[1]); }
+  for (const g of Object.values(goals)) { for (const s of g.sounds) assert.ok(s === 'nada' || s === 'acordes' || recipes[s], s); assert.ok(g.timers.includes(g.timer)); assert.ok(g.hz >= g.range[0] && g.hz <= g.range[1]); }
   assert.equal(bell()[0].length, 9 * SR);
 });

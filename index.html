@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Dos Ondas</title>
-<meta name="claude:search" content="App de sonidos con pulsos binaurales para concentrarse, meditar, relajarse y dormir. Se elige un objetivo, un fondo (ruido, lluvia, cuencos, música suave) y una duración, y se ajusta la mezcla. Pantalla a todo color con dos focos de anillos que se cruzan. También: máquina de ruido, temporizador de estudio y de meditación.">
+<meta name="claude:search" content="App de sonidos con pulsos binaurales para concentrarse, meditar, respirar, relajarse y dormir. Incluye ejercicios de respiración guiados. Se elige un objetivo, un fondo (ruido, lluvia, cuencos, música suave) y una duración, y se ajusta la mezcla. Pantalla a todo color con dos focos de anillos que se cruzan. También: máquina de ruido, temporizador de estudio y de meditación.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#f0b429">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -26,10 +26,15 @@
       <button id="play" aria-label="Reproducir"><svg viewBox="0 0 48 48" aria-hidden="true"><path id="icon" d="M16 9v30l24-15z"/></svg></button>
       <button id="stop" class="quiet" hidden>Terminar</button>
     </div>
+    <div id="air"><i id="disc"></i><div><p id="air-word"></p><p id="air-num"></p></div></div>
+    <div id="air-bar"><button id="air-pause" aria-label="Pausar"><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M13 10h8v28h-8zM27 10h8v28h-8z"/></svg></button><span id="air-time" role="timer"></span><button id="air-stop" class="quiet">Terminar</button></div>
   </section>
   <p id="note" role="status" hidden></p>
   <div id="desk">
-    <section id="ask" aria-labelledby="h-ask"><h3 id="h-ask">Dime qué vas a hacer</h3>
+    <section id="breaths" data-only="breath" aria-labelledby="h-br"><h3 id="h-br">Elige una respiración</h3><div id="br-list"></div>
+      <details><summary>Antes de empezar</summary><p>Siéntate o túmbate y apoya una mano en la barriga: al coger aire se levanta la mano, no los hombros. Coge el aire que te resulte cómodo, no todo el que puedas. Si te mareas o te agobias, para y respira normal.</p><p>No hagas ninguna al volante ni dentro del agua.</p><p>En conjunto, <a href="https://www.ncbi.nlm.nih.gov/pmc/articles/PMC9828383/" target="_blank" rel="noopener noreferrer">12 ensayos con 785 personas</a> encontraron que estos ejercicios reducen algo el estrés, con estudios de calidad regular. No sustituyen a ningún tratamiento.</p></details></section>
+    <section data-only="breath" aria-labelledby="h-ver"><h3 id="h-ver">Versión</h3><div id="versions" class="chips"></div><p id="version-note"></p></section>
+    <section id="ask" data-only="sound" aria-labelledby="h-ask"><h3 id="h-ask">Dime qué vas a hacer</h3>
       <form id="ask-form"><label for="ask-text" hidden>Qué vas a hacer</label><textarea id="ask-text" rows="2" maxlength="300" placeholder="Voy a leer una novela durante una hora"></textarea><button id="ask-go">Preparar el ambiente</button></form>
       <p id="ask-status" role="status" hidden></p><progress id="ask-bar" max="1" hidden aria-label="Creando la música"></progress>
       <div id="plan" hidden><h4 id="plan-title"></h4><p id="plan-why"></p><details><summary>Ver o cambiar la descripción de la música</summary><textarea id="plan-music" rows="7" aria-label="Descripción de la música"></textarea></details><button id="plan-make" class="main" type="button"></button></div>
@@ -37,14 +42,23 @@
       <button id="ask-setup" class="quiet" type="button">Modelos y clave</button>
     </section>
     <section aria-labelledby="h-time"><h3 id="h-time">Duración</h3><div id="timers" class="chips"></div><p id="rest" hidden></p>
+      <div data-only="breath"><h4>Ritmo</h4><div id="pace" class="chips"></div></div>
       <label id="every-row" class="check"><input type="checkbox" id="every"><span>Campana cada 5 minutos</span></label></section>
-    <section aria-labelledby="h-bg"><h3 id="h-bg">Fondo</h3><div id="sounds"></div><button id="more" class="quiet">Ver todos los fondos</button></section>
+    <section data-only="sound" aria-labelledby="h-bg"><h3 id="h-bg">Fondo</h3><div id="sounds"></div><button id="more" class="quiet">Ver todos los fondos</button></section>
     <section id="mix" aria-labelledby="h-mix"><h3 id="h-mix">Mezcla</h3>
-      <label class="slide"><span>Volumen del fondo</span><output id="o-vol"></output><input type="range" id="vol" min="0" max="100"></label>
+      <div data-only="breath">
+        <label class="pick"><span>Sonido de guía</span><select id="guide"></select></label>
+        <label class="slide" id="gvol-row"><span>Volumen de la guía</span><output id="o-gvol"></output><input type="range" id="gvol" min="0" max="100"></label>
+        <label class="pick"><span>Voz</span><select id="voice"></select></label>
+        <label class="slide" id="vvol-row"><span>Volumen de la voz</span><output id="o-vvol"></output><input type="range" id="vvol" min="0" max="100"></label>
+        <label class="pick"><span>Música</span><select id="bg1"></select></label>
+      </div>
+      <label class="slide" id="vol-row"><span id="l-vol">Volumen del fondo</span><output id="o-vol"></output><input type="range" id="vol" min="0" max="100"></label>
       <label class="slide"><span>Intensidad del pulso</span><output id="o-pulse"></output><input type="range" id="pulse" min="0" max="100"></label>
       <label class="slide"><span>Velocidad del pulso</span><output id="o-hz"></output><input type="range" id="hz"></label>
-      <label class="pick"><span>Segundo fondo</span><select id="bg2"></select></label>
-      <label class="slide" id="vol2-row"><span>Volumen del segundo</span><output id="o-vol2"></output><input type="range" id="vol2" min="0" max="100"></label>
+      <label class="pick"><span id="l-bg2">Segundo fondo</span><select id="bg2"></select></label>
+      <label class="slide" id="vol2-row"><span id="l-vol2">Volumen del segundo</span><output id="o-vol2"></output><input type="range" id="vol2" min="0" max="100"></label>
+      <label class="check" data-only="breath"><input type="checkbox" id="show"><span>Animación (mantiene la pantalla encendida)</span></label>
       <form id="save"><label for="name">Guardar esta mezcla</label><div><input id="name" maxlength="40" placeholder="Nombre" autocomplete="off"><button>Guardar</button></div></form>
     </section>
     <section id="mine" aria-labelledby="h-mine"><h3 id="h-mine">Tus mezclas</h3><div id="saved"></div></section>

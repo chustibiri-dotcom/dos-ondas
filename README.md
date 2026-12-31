@@ -1,10 +1,11 @@
 # Dos Ondas
 
-App web para iPhone con fondos sonoros y pulsos binaurales. Cuatro objetivos: concentrarse, meditar, relajarse y dormir, en ese orden de importancia.
+App web para iPhone con fondos sonoros y pulsos binaurales. Cinco apartados: concentrarse, meditar, respirar, relajarse y dormir.
 
 - **16 fondos** generados en el propio móvil (`js/synth.js`), sin grabaciones de nadie, y la opción de oír solo el pulso.
 - **Pulso ajustable:** cada oído recibe un tono y la diferencia entre ambos es el pulso. Necesita auriculares.
 - **Dime qué vas a hacer:** escribes «voy a leer una novela» y un modelo de texto elige objetivo, pulso, fondo y música. Suena un fondo de la app en unos segundos y, si pides la pieza, entra cuando está lista. Usa [Venice](https://venice.ai) con tu propia clave.
+- **Respirar:** ocho ejercicios guiados, con su explicación y lo que se sabe de cada uno. Se mezclan sonido de guía, voz, animación, música, fondo y pulso, y todo va al mismo compás. Funciona sin conexión.
 - **Duración:** minutos sueltos, bloques de estudio con descansos, campanas y apagado gradual.
 - **Mezclas guardadas** en el dispositivo. Sin cuentas. Todo funciona sin conexión, salvo crear piezas nuevas.
 
@@ -12,6 +13,7 @@ App web para iPhone con fondos sonoros y pulsos binaurales. Cuatro objetivos: co
 
 - **App web y no nativa:** se instala desde Safari, sin Mac ni App Store.
 - **Dos modos de sonido** (`js/engine.js`): el directo responde al instante; el de pantalla bloqueada prepara fragmentos de tres minutos, o de lo que dure la pieza. Si iOS corta el directo, la app cambia sola al volver.
+- **Las respiraciones salen de una sola tabla de tiempos** (`js/breath.js`): el sonido (`js/guide.js`), la voz (`js/voice.js`) y la animación (`js/respira.js`) la leen todos, y por eso no se desajustan. Solo la voz está grabada, con Venice; el resto lo genera la app.
 - **Una pieza pagada no se pierde ni se paga dos veces** (`js/studio.js`): el encargo nunca se repite. Si se corta la red o se cierra la app, se recoge al volver.
 - **La lista de modelos y los precios vienen de Venice en cada momento** (`js/models.js`). Aquí solo está cuáles se recomiendan.
 - **Sin promesas médicas:** los estudios sobre pulsos binaurales dan resultados desiguales.
@@ -35,7 +37,7 @@ Al cambiar cualquier archivo, sube `VERSION` en `sw.js`.
 
 ## Pruebas
 
-`npm test` (sonido, tiempos, modelos y bucle). Con la carpeta servida en local: `node pruebas/navegador.cjs http://127.0.0.1:8123/ capturas` y `node pruebas/estudio.cjs http://127.0.0.1:8123/ capturas`. La segunda usa un Venice simulado y no gasta.
+`npm test` (sonido, tiempos, respiraciones, modelos y bucle). Con la carpeta servida en local: `node pruebas/navegador.cjs http://127.0.0.1:8123/ capturas`, y lo mismo con `respira.cjs` y `estudio.cjs`. La última usa un Venice simulado y no gasta.
 
 Letra: Familjen Grotesk, licencia SIL OFL (`fuentes/OFL.txt`).
 
