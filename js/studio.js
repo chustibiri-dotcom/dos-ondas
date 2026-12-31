@@ -1,6 +1,6 @@
 // «Dime qué vas a hacer»: de una frase a un ambiente. Lo primero que suena es un fondo de la app; la pieza creada entra cuando llega.
 import { createVenice } from './venice.js';
-import { textModels, musicModels, pick, textLabel, musicLabel, musicBody, musicCost, money } from './models.js';
+import { textModels, musicModels, writers, pick, textLabel, writerLabel, musicLabel, musicBody, musicCost, money } from './models.js';
 import { schema, system, readPlan, roomFor, musicText } from './plan.js';
 import { PREFIX, listPieces, savePiece, readAudio, removePiece, pieceLayers, partner } from './pieces.js';
 import { sounds } from './catalog.js';
@@ -11,10 +11,14 @@ const store = { get(k) { try { return localStorage.getItem(k) ?? ''; } catch { r
 export async function initStudio({ engine, options, keep, applyPlan, putPiece, waiting, forget, restore, regroup, say, button }) {
   let key = store.get(KEY), plan = null, pieces = await listPieces(), busy = false, making = false, shown = 0; const venice = createVenice({ getKey: () => key });
   const learn = p => { sounds[PREFIX + p.id] = [p.name, `Creada con ${p.model}: ${short(p.plan.request)}`]; }, kinOf = p => pieces.filter(x => x.id !== p.id && x.plan.group === p.plan.group); pieces.forEach(learn);
-  const o = Object.assign(options, { text: '', music: '', minutes: 3, now: false, ...options });
+  const o = Object.assign(options, { text: '', writer: '', music: '', minutes: 3, now: false, ...options });
   const music = async () => pick(musicModels(await venice.models('music')), o.music), text = async () => pick(textModels(await venice.models('text')), o.text);
   const status = (t, ...more) => { $('ask-status').replaceChildren(t, ...more); $('ask-status').hidden = !t; };
   const quiet = (t, f) => { const b = button(t, null, f); b.className = 'quiet'; return b; };
+
+  const writer = async () => pick(writers(textModels(await venice.models('text'))), o.writer);
+  /** Si falta la clave, abre los ajustes y lo dice. */
+  const ready = () => { if (key) return true; setup(); $('key-status').textContent = 'Para esto hace falta una clave de Venice.'; return false; };
 
   async function price() { // el precio va en el botón antes de poder pulsarlo
     const mine = ++shown, b = $('plan-make'); if (!plan) return null; b.disabled = true; b.textContent = 'Consultando el precio'; let m, cost = null; try { m = await music(); cost = await venice.quote(musicBody(m, o.minutes)); } catch { /* sin conexión */ }
@@ -23,7 +27,7 @@ export async function initStudio({ engine, options, keep, applyPlan, putPiece, w
   function show(p) { plan = p; $('plan').hidden = !p; if (!p) return; $('plan-title').textContent = p.title; $('plan-why').textContent = p.why; $('plan-music').value = p.music; return price(); }
 
   async function prepare(request) {
-    if (busy) return; if (!key) { setup(); $('key-status').textContent = 'Para esto hace falta una clave de Venice.'; return; }
+    if (busy || !ready()) return;
     busy = true; $('ask-go').disabled = true; status('Pensando el ambiente'); engine.prime();
     try {
       const [t, m] = await Promise.all([text(), music()]), p = readPlan(await venice.ask(t, system(roomFor(m)), schema, request), request); if (!p) throw Object.assign(new Error('El modelo no ha sabido preparar esto. Prueba a decirlo de otra manera.'));
@@ -63,13 +67,14 @@ export async function initStudio({ engine, options, keep, applyPlan, putPiece, w
     try {
       const [t, m] = await Promise.all([venice.models('text').then(textModels), venice.models('music').then(musicModels)]), song = x => musicLabel(x, o.minutes), tm = pick(t, o.text), mm = pick(m, o.music), cost = musicCost(mm, o.minutes);
       $('m-text').replaceChildren(new Option(`Automático: ${t.auto.name}`, ''), group('Recomendados', t.good, textLabel), group('Todos los demás', t.rest, textLabel)); $('m-music').replaceChildren(new Option(`Automático: ${song(m.auto)}`, ''), group('Recomendados', m.good, song), group('Versiones anteriores y otros', m.rest, song));
+      const w = writers(t), wm = pick(w, o.writer); $('m-writer').replaceChildren(new Option(`Automático: ${w.auto.name}`, ''), group('Recomendados', w.good, writerLabel), group('Todos los demás', w.rest, writerLabel)); $('m-writer').value = wm.id === o.writer ? o.writer : ''; $('n-writer').textContent = writerLabel(wm).slice(wm.name.length + 2);
       $('m-text').value = tm.id === o.text ? o.text : ''; $('m-music').value = mm.id === o.music ? o.music : ''; const extra = textLabel(tm).slice(tm.name.length + 2); $('n-text').textContent = `${tm.note ? `${tm.note}: ` : ''}${extra}`; $('n-music').textContent = mm.note ?? ''; $('len-row').hidden = !mm.max_duration; $('m-len').value = o.minutes; $('m-price').textContent = cost ? `(${money(cost)} cada vez)` : '';
     } catch (e) { $('n-text').textContent = e.message; }
   }
   function setup() { $('key').value = key; $('key-help').open = !key; $('m-now').checked = o.now; if (!$('setup').open) $('setup').showModal(); fill(); if (key) check(); }
   async function check() { $('key-status').textContent = 'Comprobando la clave'; try { const b = await venice.balance(); $('key-status').textContent = `${b.allowed ? 'Conectado' : 'Conectado, pero la clave no puede gastar ahora'}. Saldo: ${money(b.usd)}${b.diem ? ` y ${b.diem.toLocaleString('es-ES', { maximumFractionDigits: 2 })} DIEM` : ''}.`; return true; } catch (e) { $('key-status').textContent = e.message; return e.kind === 'network' ? null : false; } }
   $('key-form').onsubmit = async e => { e.preventDefault(); $('key').blur(); const old = key; key = $('key').value.trim(); if (!key) { store.set(KEY, ''); $('key-status').textContent = 'Clave quitada de este dispositivo.'; return; } const ok = await check(); if (ok === false) key = old; else { store.set(KEY, key); if (ok) { $('key-help').open = false; resume(); } } };
-  const set = (k, v) => { o[k] = v; keep(); fill(); price(); }; $('m-text').onchange = e => set('text', e.target.value); $('m-music').onchange = e => set('music', e.target.value); $('m-len').onchange = e => set('minutes', +e.target.value); $('m-now').onchange = e => set('now', e.target.checked);
+  const set = (k, v) => { o[k] = v; keep(); fill(); price(); }; $('m-text').onchange = e => set('text', e.target.value); $('m-writer').onchange = e => set('writer', e.target.value); $('m-music').onchange = e => set('music', e.target.value); $('m-len').onchange = e => set('minutes', +e.target.value); $('m-now').onchange = e => set('now', e.target.checked);
   $('ask-setup').onclick = setup; $('setup').onclick = e => { if (e.target === $('setup')) $('setup').close(); };
   $('ask-form').onsubmit = e => { e.preventDefault(); const t = $('ask-text').value.trim(); if (!t) { $('ask-text').focus(); return; } $('ask-text').blur(); prepare(t); };
   $('ask-text').onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); $('ask-form').requestSubmit(); } };
@@ -78,5 +83,5 @@ export async function initStudio({ engine, options, keep, applyPlan, putPiece, w
     if (making || !key) return; let job; try { job = JSON.parse(store.get(JOB)); } catch { return; } if (!job?.queue_id) return; making = true; try { await collect(job); } catch (e) { status(e.message); } finally { making = false; $('ask-bar').hidden = true; price(); }
   }
   list(); document.addEventListener('visibilitychange', () => { if (!document.hidden) resume(); });
-  return { resume };
+  return { resume, venice, writer, ready, setup };
 }

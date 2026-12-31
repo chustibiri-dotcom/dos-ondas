@@ -8,7 +8,7 @@ import { voiceParts } from './voice.js';
 import { moment } from './breath.js';
 import { levelAt, phaseAt } from './timing.js';
 import { wav } from './wav.js';
-import { PREFIX, pieceLayers } from './pieces.js';
+import { PREFIX, pieceLayers, talkClips } from './pieces.js';
 
 const CLIP = 180, TONE = 0.14, cache = new Map(), curve = v => v * v;
 let worker, waiting = new Map();
@@ -30,7 +30,7 @@ function layersOf(id) {
 function buffer(ctx, layer) { const b = ctx.createBuffer(layer.length, layer[0].length, SR); layer.forEach((c, i) => b.copyToChannel(c, i)); return b; }
 const gain = (ctx, v, to) => { const g = ctx.createGain(); g.gain.value = v; g.connect(to); return g; };
 
-function playLayers(ctx, layers, to) { return layers.map(l => { const s = ctx.createBufferSource(); s.buffer = buffer(ctx, l); s.loop = true; s.connect(to); s.start(); return s; }); }
+function playLayers(ctx, layers, to, from = 0) { return layers.map(l => { const s = ctx.createBufferSource(); s.buffer = buffer(ctx, l); s.loop = true; s.connect(to); s.start(0, from % (l[0].length / SR)); return s; }); }
 function tones(ctx, base, hz, to) { // un seno por oído, separados hz
   const m = ctx.createChannelMerger(2); m.connect(to);
   return [-1, 1].map((k, i) => { const o = ctx.createOscillator(); o.frequency.value = base + k * hz / 2; o.connect(m, 0, i); o.start(); return o; });
@@ -42,10 +42,14 @@ async function breathParts(b) {
   const [guide, music, voice] = await Promise.all([layersOf(b.guide), layersOf(b.music), b.voice === 'no' ? null : voiceParts(b).catch(() => null)]); return { guide: guide[0], music: music[0], voice }; // sin voz, si no se puede cargar
 }
 /** Las ganancias de la mezcla, desde la salida hacia dentro. `air` es lo que hace que la música y el fondo suban y bajen contigo. */
-function wire(ctx, m, breath, out) {
-  const g = { src: [], slot: {} }, k = breath ? ROOM : 1; g.bell = gain(ctx, 1, out); g.bgPlan = gain(ctx, 0, out); g.tonePlan = gain(ctx, 0, out); g.air = gain(ctx, breath ? 0.8 : 1, g.bgPlan);
+function wire(ctx, m, { breath, talk }, out) {
+  const g = { src: [], slot: {} }, k = breath || talk ? ROOM : 1; g.bell = gain(ctx, 1, out); g.bgPlan = gain(ctx, 0, out); g.tonePlan = gain(ctx, 0, out); g.air = gain(ctx, breath ? 0.8 : 1, g.bgPlan);
   g.one = gain(ctx, curve(m.vol) * k, g.air); g.two = gain(ctx, curve(m.vol2) * k, g.air); g.tone = gain(ctx, curve(m.pulse) * TONE * (breath ? 0.8 : 1), g.tonePlan);
-  if (breath) { g.guide = gain(ctx, curve(m.gvol) * ROOM, out); g.voice = gain(ctx, curve(m.vvol), out); } return g;
+  if (breath) g.guide = gain(ctx, curve(m.gvol) * ROOM, out); if (breath || talk) g.voice = gain(ctx, curve(m.vvol), out); return g;
+}
+/** Las frases de una meditación que caen entre `from` y `until`. Si una ya había empezado, sigue por donde iba. */
+function speak(ctx, g, talk, clips, at, from, until = Infinity) {
+  const src = []; for (const [t, i] of talk.cues) { const x = clips[i], skip = Math.max(0, from - t); if (t >= until || skip >= x.length / SR) continue; const s = ctx.createBufferSource(); s.buffer = buffer(ctx, [x]); s.connect(g.voice); s.start(at + Math.max(0, t - from), skip); src.push(s); } return { src };
 }
 /** Programa lo que suena entre los segundos `from` y `until` de la sesión, empezando en el instante `at` del reloj del audio. */
 function breathe(ctx, g, b, parts, total, at, from, until = Infinity, soft = 0) {
@@ -63,7 +67,7 @@ export class Engine extends EventTarget {
   constructor() {
     super();
     for (const e of [this.#el, this.#bellEl]) { e.setAttribute('playsinline', ''); e.preload = 'auto'; }
-    this.#el.addEventListener('timeupdate', () => this.#tick()); this.#el.addEventListener('ended', () => { if (this.#kind === 'voz' && this.state === 'suena') this.#swap('on').catch(() => {}); });
+    this.#el.addEventListener('timeupdate', () => this.#tick()); this.#el.addEventListener('ended', () => { if (this.state !== 'suena') return; if (this.#kind === 'voz') this.#swap('on').catch(() => {}); else if (/^p\d/.test(this.#kind)) this.#swap(`p${+this.#kind.slice(1) + 1}`).catch(() => {}); });
     document.addEventListener('visibilitychange', () => document.hidden ? this.#leave() : this.#back());
     try { navigator.audioSession.type = 'playback'; } catch { /* Safari antiguo */ }
     const ms = navigator.mediaSession;
@@ -108,10 +112,10 @@ export class Engine extends EventTarget {
     this.#context(); const ctx = this.#ctx, ready = ctx.resume();
     if (this.#out.stream) { this.#el.loop = false; this.#el.srcObject = this.#out.stream; await this.#el.play(); }
     await ready;
-    const br = this.plan.breath, [a, b, parts] = await Promise.all([layersOf(this.mix.bg), layersOf(this.mix.bg2), br && breathParts(br)]); if (run !== this.#run) return;
-    const m = this.mix, g = this.#g = wire(ctx, m, br, this.#out);
+    const { breath: br, talk } = this.plan, [a, b, parts, clips] = await Promise.all([layersOf(this.mix.bg), layersOf(this.mix.bg2), br && breathParts(br), talk && talkClips(talk)]); if (run !== this.#run) return;
+    const m = this.mix, g = this.#g = wire(ctx, m, this.plan, this.#out);
     this.#fill('one', a, 0); this.#fill('two', b, 0); g.osc = tones(ctx, m.base, m.hz, g.tone); g.src.push(...g.osc);
-    this.#schedule(from); if (br) g.live = breathe(ctx, g, br, parts, this.plan.total, this.#t0 + from, from);
+    this.#schedule(from); if (br) g.live = breathe(ctx, g, br, parts, this.plan.total, this.#t0 + from, from); if (talk) g.live = speak(ctx, g, talk, clips, this.#t0 + from, from);
   }
   // Pone un fondo en su sitio y retira el que hubiera, fundiéndolos. Cada uno lleva su fundido de entrada y el de salida por separado.
   #fill(name, layers, secs) {
@@ -134,13 +138,18 @@ export class Engine extends EventTarget {
     const at = [...plan.bells]; if (plan.every) for (let t = plan.every; t < 6 * 3600; t += plan.every) at.push(t);
     if (at.length) { const b = this.bellBuffer ??= buffer(ctx, makeBell()); for (const t of at) if (t > from || (!from && !t)) { const s = ctx.createBufferSource(); s.buffer = b; s.connect(g.bell); s.start(this.#t0 + t + (t ? 0 : 0.1)); g.bells.push(s); } }
   }
+  async #talkClip(kind) { const p = this.plan, [start, end] = p.talk.parts[+kind.slice(1)], clips = await talkClips(p.talk); return this.#render(start, end, 0.4, (ctx, g) => speak(ctx, g, p.talk, clips, 0, start, end), start); }
   async #breathClip(kind) { // un trozo de la sesión: la entrada con voz, ciclos enteros que se repiten, o la salida
-    const p = this.plan, b = p.breath, m = this.mix, [a, two, parts] = await Promise.all([layersOf(m.bg), layersOf(m.bg2), breathParts(b)]), round = b.cycle * Math.max(1, parts.music ? Math.round(parts.music[0].length / SR / b.cycle) : 1);
-    const start = kind === 'voz' ? 0 : kind === 'fin' ? b.end : p.phases[1].start, end = kind === 'voz' ? Math.min(p.phases[0].end, b.end) : kind === 'fin' ? p.total : start + round * Math.max(1, Math.floor(CLIP / round)), secs = end - start;
-    const ctx = new (globalThis.OfflineAudioContext ?? globalThis.webkitOfflineAudioContext)(2, Math.round(secs * SR), SR), all = gain(ctx, 0, ctx.destination), g = wire(ctx, m, b, all), edge = kind === 'on' ? 0.25 : 0.05;
+    const p = this.plan, b = p.breath, parts = await breathParts(b), round = b.cycle * Math.max(1, parts.music ? Math.round(parts.music[0].length / SR / b.cycle) : 1);
+    const start = kind === 'voz' ? 0 : kind === 'fin' ? b.end : p.phases[1].start, end = kind === 'voz' ? Math.min(p.phases[0].end, b.end) : kind === 'fin' ? p.total : start + round * Math.max(1, Math.floor(CLIP / round));
+    return this.#render(start, end, kind === 'on' ? 0.25 : 0.05, (ctx, g) => breathe(ctx, g, b, parts, p.total, 0, start, end));
+  }
+  async #render(start, end, edge, add, phase = 0) { // graba un trozo de la sesión con todas sus capas
+    const p = this.plan, m = this.mix, [a, two] = await Promise.all([layersOf(m.bg), layersOf(m.bg2)]), secs = end - start;
+    const ctx = new (globalThis.OfflineAudioContext ?? globalThis.webkitOfflineAudioContext)(2, Math.round(secs * SR), SR), all = gain(ctx, 0, ctx.destination), g = wire(ctx, m, p, all);
     all.gain.setValueAtTime(0, 0); all.gain.linearRampToValueAtTime(1, edge); all.gain.setValueAtTime(1, secs - edge); all.gain.linearRampToValueAtTime(0, secs);
-    [g.bgPlan, g.tonePlan].forEach((n, i) => { n.gain.setValueAtTime(levelAt(p, start)[i], 0); for (const [t, ...v] of p.points) if (t > start && t <= end) n.gain.linearRampToValueAtTime(v[i], t - start); });
-    playLayers(ctx, a, g.one); playLayers(ctx, two, g.two); tones(ctx, m.base, m.hz, g.tone); breathe(ctx, g, b, parts, p.total, 0, start, end); return URL.createObjectURL(wav(await ctx.startRendering()));
+    [g.bgPlan, g.tonePlan].forEach((n, i) => { n.gain.setValueAtTime(levelAt(p, start)[i], 0); for (const [t, ...v] of p.points) if (t > start && t <= end) n.gain.linearRampToValueAtTime(v[i], t - start); n.gain.linearRampToValueAtTime(levelAt(p, end)[i], secs); });
+    playLayers(ctx, a, g.one, phase); playLayers(ctx, two, g.two, phase); tones(ctx, m.base, m.hz, g.tone); add(ctx, g); return URL.createObjectURL(wav(await ctx.startRendering()));
   }
   async #clip(kind) {
     if (this.plan.breath) return this.#breathClip(kind); const m = this.mix, down = Math.min(60, Math.max(...this.plan.points.slice(-2).map((p, i, a) => a[1][0] - a[0][0])) || 6), [a, b] = await Promise.all([layersOf(m.bg), layersOf(m.bg2)]), song = m.bg?.startsWith(PREFIX) && a[0]?.[0].length / SR; // con una pieza, el fragmento dura lo que ella y así no se corta a medias
@@ -151,16 +160,25 @@ export class Engine extends EventTarget {
     playLayers(ctx, a, gain(ctx, curve(m.vol), bg)); playLayers(ctx, b, gain(ctx, curve(m.vol2), bg)); if (kind !== 'off') tones(ctx, m.base, m.hz, gain(ctx, curve(m.pulse) * TONE, all));
     return URL.createObjectURL(wav(await ctx.startRendering()));
   }
-  #want(t) { const p = this.plan; if (p.total !== Infinity && t >= p.total - this.#down()) return 'fin'; return phaseAt(p, t).kind; }
+  #want(t) { const p = this.plan; if (p.talk) return `p${Math.max(0, p.talk.parts.findLastIndex(([a]) => a <= t))}`; if (p.total !== Infinity && t >= p.total - this.#down()) return 'fin'; return phaseAt(p, t).kind; }
   #down() { const p = this.plan.points; return Math.min(60, p.at(-1)[0] - p.at(-2)[0]); }
   async #block(run) {
     this.#el.srcObject = null; this.#el.src = this.#silent(); this.#el.loop = true; const go = [this.#el.play()];
     if (this.plan.bells.length) { this.#bellEl.src = this.#urls.bell ??= (() => { const [l, r] = makeBell(); return URL.createObjectURL(wav({ numberOfChannels: 2, sampleRate: SR, length: l.length, getChannelData: c => c ? r : l })); })(); this.#bellEl.muted = true; go.push(this.#bellEl.play().then(() => { this.#bellEl.pause(); this.#bellEl.currentTime = 0; this.#bellEl.muted = false; })); }
-    await Promise.all(go); this.#kind = null;
+    await Promise.all(go); this.#kind = null; if (this.plan.talk) { const k = this.#want(this.#from), i = +k.slice(1); await this.#ahead(i); await this.#ahead(i + 1); if (run !== this.#run) return; await this.#swap(k); this.#el.currentTime = this.#from - this.plan.talk.parts[i][0]; return; }
     for (const k of new Set([...this.plan.phases.map(p => p.kind), ...(this.plan.total === Infinity ? [] : ['fin'])])) { const u = await this.#clip(k); if (run !== this.#run) { URL.revokeObjectURL(u); return; } this.#urls[k] = u; }
     await this.#swap(this.#want(this.#from)); if (this.plan.breath && this.#kind !== 'fin') this.#el.currentTime = this.#kind === 'voz' ? this.#from : (this.#from - this.plan.phases[1].start) % this.#el.duration; // retoma la respiración en el mismo punto
   }
-  async #swap(kind) { if (kind === this.#kind || !this.#urls[kind]) return; this.#kind = kind; this.#el.loop = kind !== 'fin' && kind !== 'voz'; this.#el.src = this.#urls[kind]; await this.#el.play(); }
+  #ahead(i) { // en una meditación los trozos no se repiten: se tiene listo el siguiente y se suelta el que ya pasó
+    const run = this.#run, k = `p${i}`, id = `${run}:${i}`, old = `p${i - 3}`; if (this.#urls[old]) { URL.revokeObjectURL(this.#urls[old]); delete this.#urls[old]; }
+    if (this.#making?.id === id) return this.#making.done; if (!this.plan.talk.parts[i] || this.#urls[k]) return Promise.resolve();
+    const done = this.#talkClip(k).then(u => { if (run === this.#run) this.#urls[k] = u; else URL.revokeObjectURL(u); }).finally(() => { if (this.#making?.id === id) this.#making = null; }); this.#making = { id, done }; return done;
+  }
+  #making;
+  async #swap(kind) {
+    if (kind === this.#kind || !this.#urls[kind]) return; const n = /^p\d/.test(kind) ? +kind.slice(1) : -1, late = this.#kind && n >= 0 ? this.elapsed - this.plan.talk.parts[n][0] : 0; if (n >= 0 && this.#kind && n < +this.#kind.slice(1)) return;
+    this.#kind = kind; this.#el.loop = n < 0 && kind !== 'fin' && kind !== 'voz'; this.#el.src = this.#urls[kind]; await this.#el.play(); if (late > 1.5) this.#el.currentTime = late; if (n >= 0) this.#ahead(n + 1).catch(() => {});
+  }
   #tick() {
     if (this.state !== 'suena') return; const t = this.elapsed, p = this.plan;
     if (this.mode === 'bloque') {
@@ -185,7 +203,7 @@ export class Engine extends EventTarget {
     const old = this.mix; this.mix = { ...mix }; if (!this.#g || this.mode !== 'directo') { if (this.mode === 'bloque' && this.state === 'suena') { clearTimeout(this.redo); this.redo = setTimeout(() => this.state === 'suena' && this.start(this.mix, this.plan, this.elapsed), 600); } return; }
     if (old.bg !== mix.bg) this.#change('one', mix.bg, secs); if (old.bg2 !== mix.bg2) this.#change('two', mix.bg2, secs);
     const t = this.#ctx.currentTime, to = (p, v) => p.setTargetAtTime(v, t, 0.06), g = this.#g;
-    const br = this.plan.breath, k = br ? ROOM : 1; if (br) { to(g.guide.gain, curve(mix.gvol) * ROOM); to(g.voice.gain, curve(mix.vvol)); }
+    const br = this.plan.breath, k = br || this.plan.talk ? ROOM : 1; if (br) to(g.guide.gain, curve(mix.gvol) * ROOM); if (g.voice) to(g.voice.gain, curve(mix.vvol));
     to(g.one.gain, curve(mix.vol) * k); to(g.two.gain, curve(mix.vol2) * k); to(g.tone.gain, curve(mix.pulse) * TONE * (br ? 0.8 : 1)); g.osc.forEach((o, i) => to(o.frequency, mix.base + (i ? 1 : -1) * mix.hz / 2));
   }
   refresh(secs = 3) { // la pieza que suena ha cambiado por dentro (se ha borrado la que se alternaba con ella)
@@ -200,7 +218,7 @@ export class Engine extends EventTarget {
   #drop() {
     clearInterval(this.#timer); clearTimeout(this.redo); this.#el.pause(); this.#bellEl.pause();
     if (this.#g) { for (const s of [...this.#g.src, ...(this.#g.live?.src ?? []), ...(this.#g.gone ?? []), ...(this.#g.bells ?? [])]) { try { s.stop(); } catch { /* no empezó */ } s.disconnect(); } for (const k of ['bell', 'bgPlan', 'tonePlan', 'guide', 'voice']) this.#g[k]?.disconnect(); this.#g = null; }
-    for (const k of ['voz', 'on', 'off', 'fin']) if (this.#urls[k]) { URL.revokeObjectURL(this.#urls[k]); delete this.#urls[k]; }
+    for (const k in this.#urls) if (k !== 'silent' && k !== 'bell') { URL.revokeObjectURL(this.#urls[k]); delete this.#urls[k]; }
   }
   // Prueba de auriculares: un tono en un solo oído.
   async ear(side) {

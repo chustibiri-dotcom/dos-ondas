@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Dos Ondas</title>
-<meta name="claude:search" content="App de sonidos con pulsos binaurales para concentrarse, meditar, respirar, relajarse y dormir. Incluye ejercicios de respiración guiados. Se elige un objetivo, un fondo (ruido, lluvia, cuencos, música suave) y una duración, y se ajusta la mezcla. Pantalla a todo color con dos focos de anillos que se cruzan. También: máquina de ruido, temporizador de estudio y de meditación.">
+<meta name="claude:search" content="App de sonidos con pulsos binaurales para concentrarse, meditar, respirar, relajarse y dormir. Incluye ejercicios de respiración guiados y meditaciones guiadas. Se elige un objetivo, un fondo (ruido, lluvia, cuencos, música suave) y una duración, y se ajusta la mezcla. Pantalla a todo color con dos focos de anillos que se cruzan. También: máquina de ruido, temporizador de estudio y de meditación.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#f0b429">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -34,6 +34,18 @@
     <section id="breaths" data-only="breath" aria-labelledby="h-br"><h3 id="h-br">Elige una respiración</h3><div id="br-list"></div>
       <details><summary>Antes de empezar</summary><p>Siéntate o túmbate y apoya una mano en la barriga: al coger aire se levanta la mano, no los hombros. Coge el aire que te resulte cómodo, no todo el que puedas. Si te mareas o te agobias, para y respira normal.</p><p>No hagas ninguna al volante ni dentro del agua.</p><p>En conjunto, <a href="https://www.ncbi.nlm.nih.gov/pmc/articles/PMC9828383/" target="_blank" rel="noopener noreferrer">12 ensayos con 785 personas</a> encontraron que estos ejercicios reducen algo el estrés, con estudios de calidad regular. No sustituyen a ningún tratamiento.</p></details></section>
     <section data-only="breath" aria-labelledby="h-ver"><h3 id="h-ver">Versión</h3><div id="versions" class="chips"></div><p id="version-note"></p></section>
+    <section id="talk" data-only="talk" aria-labelledby="h-talk"><h3 id="h-talk">Meditación guiada</h3>
+      <form id="talk-form"><label for="talk-text">Cuenta qué necesitas y te escribo el guion</label><textarea id="talk-text" rows="2" maxlength="600" placeholder="Soltar el día antes de cenar"></textarea><div id="talk-mins" class="chips" role="group" aria-label="Duración"></div><button id="talk-go">Escribir el guion</button></form>
+      <p id="talk-status" role="status" hidden></p><progress id="talk-bar" max="1" hidden aria-label="Grabando la voz"></progress>
+      <div id="draft" hidden>
+        <label class="field"><span>Título</span><input id="draft-title" maxlength="60" autocomplete="off"></label>
+        <label class="field"><span>Guion</span><small>Cambia lo que quieras. Los silencios se ajustan solos a la duración.</small><textarea id="draft-text" rows="16"></textarea></label>
+        <p id="draft-sum"></p>
+        <label class="pick"><span>Voz</span><select id="draft-voice"></select></label><p id="draft-note"></p>
+        <button id="draft-make" class="main" type="button"></button><button id="draft-drop" class="quiet" type="button">Descartar el guion</button>
+      </div>
+      <div id="talks" hidden><h4>Tus meditaciones</h4><div id="talk-list"></div></div>
+    </section>
     <section id="ask" data-only="sound" aria-labelledby="h-ask"><h3 id="h-ask">Dime qué vas a hacer</h3>
       <form id="ask-form"><label for="ask-text" hidden>Qué vas a hacer</label><textarea id="ask-text" rows="2" maxlength="300" placeholder="Voy a leer una novela durante una hora"></textarea><button id="ask-go">Preparar el ambiente</button></form>
       <p id="ask-status" role="status" hidden></p><progress id="ask-bar" max="1" hidden aria-label="Creando la música"></progress>
@@ -50,9 +62,9 @@
         <label class="pick"><span>Sonido de guía</span><select id="guide"></select></label>
         <label class="slide" id="gvol-row"><span>Volumen de la guía</span><output id="o-gvol"></output><input type="range" id="gvol" min="0" max="100"></label>
         <label class="pick"><span>Voz</span><select id="voice"></select></label>
-        <label class="slide" id="vvol-row"><span>Volumen de la voz</span><output id="o-vvol"></output><input type="range" id="vvol" min="0" max="100"></label>
-        <label class="pick"><span>Música</span><select id="bg1"></select></label>
       </div>
+      <label class="slide" id="vvol-row"><span>Volumen de la voz</span><output id="o-vvol"></output><input type="range" id="vvol" min="0" max="100"></label>
+      <label class="pick" data-only="breath"><span>Música</span><select id="bg1"></select></label>
       <label class="slide" id="vol-row"><span id="l-vol">Volumen del fondo</span><output id="o-vol"></output><input type="range" id="vol" min="0" max="100"></label>
       <label class="slide"><span>Intensidad del pulso</span><output id="o-pulse"></output><input type="range" id="pulse" min="0" max="100"></label>
       <label class="slide"><span>Velocidad del pulso</span><output id="o-hz"></output><input type="range" id="hz"></label>
@@ -84,10 +96,11 @@
   <form id="key-form"><label class="field"><span>Tu clave de Venice</span><span class="line"><input id="key" type="password" placeholder="Pega aquí tu clave" autocomplete="off" autocapitalize="off" spellcheck="false"><button>Conectar</button></span></label><p id="key-status" role="status"></p></form>
   <details id="key-help"><summary>Cómo conseguirla</summary><ol><li>Entra en <a href="https://venice.ai/settings/api" target="_blank" rel="noopener noreferrer">venice.ai, Ajustes, API</a> con tu cuenta.</li><li>Crea una clave de tipo «Inference Only» y ponle un límite de gasto («Epoch Consumption Limits»).</li><li>Cópiala y pégala aquí. Se guarda solo en este dispositivo y solo se envía a Venice.</li></ol></details>
   <label class="field"><span>Quién piensa el ambiente</span><select id="m-text"></select><small id="n-text"></small></label>
+  <label class="field"><span>Quién escribe las meditaciones</span><select id="m-writer"></select><small id="n-writer"></small></label>
   <label class="field"><span>Quién crea la música</span><select id="m-music"></select><small id="n-music"></small></label>
   <label class="field" id="len-row"><span>Largo de la pieza</span><select id="m-len"><option value="1">1 minuto</option><option value="2">2 minutos</option><option value="3">3 minutos</option></select></label>
   <label class="check"><input type="checkbox" id="m-now"><span>Crear la música sin preguntar <b id="m-price"></b></span></label>
-  <p>Lo que escribes se envía a Venice. Los modelos marcados como privados no lo guardan. Los demás, incluidos los de música, son de otras empresas: reciben el texto, pero no quién eres.</p>
+  <p>Lo que escribes se envía a Venice. Los modelos marcados como privados no lo guardan. Los demás, incluidos los de música y algunas voces, son de otras empresas: reciben el texto, pero no quién eres.</p>
 </dialog>
 <script type="module" src="js/app.js"></script>
 </body>

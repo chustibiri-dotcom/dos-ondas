@@ -44,9 +44,19 @@ Gemini **Algieba** (`tts-gemini-3-8-flash`, `Spanish (Spain)`, con la indicació
 
 «Español de España» en la ficha de un modelo no basta: Kokoro Alex y Gradium Sergio pronuncian la z como s. Se comprobó midiendo el brillo de una y otra. Sí distinguen: Gemini Algieba, Sulafat y Vindemiatrix (con la indicación de acento de Madrid) y xAI Luna y Perseus.
 
+## Meditación guiada
+
+Hecho en diciembre de 2026. Prueba real con «Soltar el día antes de cenar», diez minutos: guion en 13 s, voz en 50 s (11 partes), 3039 letras, 0,17 $ de voz y uno o dos céntimos de guion. Al transcribirla coinciden todas las palabras.
+
+- Guion: Kimi por defecto, privado. Comparado con DeepSeek y GLM en cinco peticiones, fue el que mejor cumplió la extensión y el más concreto. Se puede elegir otro en «Modelos y clave».
+- Voz: Algieba por defecto. **Luna** es la opción privada y cuesta un tercio.
+- Algieba lee a 10,3 letras por segundo y Luna a unas 14,8. Tras esa prueba se acortó lo que se pide al modelo, de 2700 a 2000 letras para diez minutos: menos voz, más silencio y menos gasto. Falta comprobarlo con otra grabación real.
+- El fondo baja un poco mientras habla la voz. Cada parte se iguala de volumen al llegar.
+- Con la pantalla bloqueada se preparan trozos de tres minutos como mucho, cortados siempre en un silencio.
+- Si lo que se cuenta indica peligro, no hay guion: sale un aviso con el 024 y el 112. Comprobado con el modelo por defecto.
+
 ## Por hacer, en este orden
 
-1. Probar las respiraciones en un iPhone, también con la pantalla bloqueada y con una pieza creada de música.
-2. **Meditación guiada:** el LLM escribe el guion, se revisa y se elige la voz antes de pagar. La voz se genera por partes y la app pone los silencios. Con la misma voz, Algieba. Por defecto, un LLM privado.
+1. Probar en un iPhone las respiraciones y las meditaciones guiadas, también con la pantalla bloqueada y con una pieza creada de música.
 
 La clave de Venice se guarda solo en el dispositivo. Nunca va en este repositorio, que es público.

@@ -11,8 +11,11 @@ export function textModels(all) {
   return { auto: good[0] ?? cheap, good, rest: list.filter(m => !good.some(g => g.id === m.id)).sort((a, b) => a.name.localeCompare(b.name, 'es')) };
 }
 /** Dólares aproximados por petición. */
-export function textCost(m) { const o = m.capabilities?.reasoningEffortOptions, thinks = m.capabilities?.supportsReasoning && !o?.includes('none'); return (900 * m.pricing.input.usd + (thinks ? 1500 : 300) * m.pricing.output.usd) / 1e6; }
-export function textLabel(m) { const c = textCost(m) * 100; return `${m.name}, ${c < 0.1 ? 'menos de 0,1' : `unos ${c.toLocaleString('es-ES', { maximumFractionDigits: 1 })}`} cént.${m.privacy === 'private' ? ', privado' : ''}`; }
+export function textCost(m, input = 900, output = 300) { const o = m.capabilities?.reasoningEffortOptions, thinks = m.capabilities?.supportsReasoning && !o?.includes('none'); return (input * m.pricing.input.usd + (output + (thinks ? 1200 : 0)) * m.pricing.output.usd) / 1e6; }
+/** Para escribir guiones merece la pena un modelo mayor: en la prueba, Kimi cumplió la extensión y escribió mejor. */
+export const writers = t => ({ ...t, auto: t.good.find(m => /^kimi-/.test(m.id) && m.privacy === 'private') ?? t.auto });
+export const writerLabel = m => textLabel(m, 1700, 1400);
+export function textLabel(m, input, output) { const c = textCost(m, input, output) * 100; return `${m.name}, ${c < 0.1 ? 'menos de 0,1' : `unos ${c.toLocaleString('es-ES', { maximumFractionDigits: 1 })}`} cént.${m.privacy === 'private' ? ', privado' : ''}`; }
 
 // ---- música
 const MUSIC = [[/^lyria/, 'La que ganó en tu prueba. Decide ella la duración'], [/^stable-audio/, 'Ambientes y texturas. La más rápida en la prueba'], [/^ace-step/, 'La más barata. Tarda unos 3 minutos y medio'], [/^minimax-music/, 'Sin probar aquí. Decide ella la duración'], [/^sonilo.*music/, 'Sin probar aquí'], [/^elevenlabs-music/, 'Sin probar aquí. Cobra por minuto']];

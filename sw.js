@@ -1,6 +1,6 @@
 // Copia local para usarla sin conexión. Al cambiar cualquier archivo, sube el número de versión.
-const VERSION = 'dos-ondas-4';
-const FILES = ['./', 'index.html', 'manifest.webmanifest', 'css/app.css', 'fuentes/familjen.woff2', 'js/app.js', 'js/breath.js', 'js/catalog.js', 'js/engine.js', 'js/guide.js', 'js/loop.js', 'js/models.js', 'js/pieces.js', 'js/plan.js', 'js/respira.js', 'js/rings.js', 'js/studio.js', 'js/synth.js', 'js/timing.js', 'js/venice.js', 'js/voice.js', 'js/wav.js', 'js/worker.js', 'voz/guia.mp3', 'iconos/app-180.png', 'iconos/app-192.png', 'iconos/app-512.png'];
+const VERSION = 'dos-ondas-5';
+const FILES = ['./', 'index.html', 'manifest.webmanifest', 'css/app.css', 'fuentes/familjen.woff2', 'js/app.js', 'js/breath.js', 'js/catalog.js', 'js/engine.js', 'js/guide.js', 'js/loop.js', 'js/meditate.js', 'js/models.js', 'js/pieces.js', 'js/plan.js', 'js/respira.js', 'js/rings.js', 'js/studio.js', 'js/synth.js', 'js/talk.js', 'js/timing.js', 'js/venice.js', 'js/voice.js', 'js/wav.js', 'js/worker.js', 'voz/guia.mp3', 'iconos/app-180.png', 'iconos/app-192.png', 'iconos/app-512.png'];
 addEventListener('install', e => e.waitUntil(caches.open(VERSION).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' })))).then(() => skipWaiting())));
 addEventListener('activate', e => e.waitUntil(caches.keys().then(k => Promise.all(k.filter(n => n.startsWith('dos-ondas-') && n !== VERSION).map(n => caches.delete(n)))).then(() => clients.claim())));
 addEventListener('fetch', e => { if (e.request.method === 'GET' && new URL(e.request.url).origin === location.origin) e.respondWith(caches.open(VERSION).then(c => c.match(e.request, { ignoreSearch: true })).then(r => r ?? fetch(e.request))); });

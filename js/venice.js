@@ -50,11 +50,13 @@ export function createVenice({ getKey, fetch = (...a) => globalThis.fetch(...a),
     },
     async finish({ model, queue_id }) { try { await call('/audio/complete', { body: { model, queue_id } }); } catch { /* caduca solo */ } },
     /** Pregunta a un modelo de texto y devuelve un objeto con la forma de `schema`. */
-    async ask(model, system, schema, text) {
+    async ask(model, system, schema, text, { room = 700, time = 25000 } = {}) {
       const c = model.capabilities ?? {}, effort = c.reasoningEffortOptions?.find(e => e === 'none' || e === 'low'), thinks = c.supportsReasoning && effort !== 'none';
-      const r = await call('/chat/completions', { timeout: thinks ? 60000 : 25000, body: { model: model.id, max_completion_tokens: thinks ? 5000 : 700, ...(effort && c.supportsReasoning && { reasoning_effort: effort }), response_format: { type: 'json_schema', json_schema: { name: 'plan', strict: true, schema } }, venice_parameters: { include_venice_system_prompt: false, strip_thinking_response: true }, messages: [{ role: 'system', content: system }, { role: 'user', content: text }] } });
+      const r = await call('/chat/completions', { timeout: thinks ? time + 35000 : time, body: { model: model.id, max_completion_tokens: thinks ? room + 4300 : room, ...(effort && c.supportsReasoning && { reasoning_effort: effort }), response_format: { type: 'json_schema', json_schema: { name: 'plan', strict: true, schema } }, venice_parameters: { include_venice_system_prompt: false, strip_thinking_response: true }, messages: [{ role: 'system', content: system }, { role: 'user', content: text }] } });
       const said = (await r.json()).choices?.[0]?.message?.content ?? ''; try { return JSON.parse(said.slice(said.indexOf('{'), said.lastIndexOf('}') + 1)); } catch { throw new VeniceError('answer'); }
     },
+    /** Una frase en voz alta. Se cobra al pedirla: solo se repite si Venice dice que no la ha atendido. */
+    async speak(body, tries = 3) { for (let i = 1; ; i++) try { return await (await call('/audio/speech', { body, timeout: 120000 })).arrayBuffer(); } catch (e) { if (!['limit', 'busy'].includes(e.kind) || i >= tries) throw e; await wait(4000 * i); } },
     async balance() { const { data } = await (await call('/api_keys/rate_limits', { timeout: 15000 })).json(), b = data?.balances ?? {}; return { usd: (b.USD ?? 0) + (b.BUNDLED_CREDITS ?? 0), diem: b.DIEM ?? 0, allowed: data?.accessPermitted !== false }; },
   };
 }
