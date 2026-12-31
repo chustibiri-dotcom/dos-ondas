@@ -40,13 +40,13 @@ Hecho en diciembre de 2026. Los textos de cada ejercicio dicen qué se sabe y en
 
 ### La voz
 
-Provisional: xAI Luna (`tts-xai-v1`, `es-ES`), 29 frases en `voz/luna.mp3` y sus tiempos en `js/voice.js`. Falta que se elija una en la prueba a ciegas de cinco voces. Para cambiarla hay que regrabar las mismas frases.
+Gemini **Algieba** (`tts-gemini-3-8-flash`, `Spanish (Spain)`, con la indicación de acento de Madrid), elegida a ciegas entre cinco. 29 frases en `voz/guia.mp3` y sus tiempos en `js/voice.js`. Regrabarlas todas cuesta 0,07 $. Hace pausas dentro de las frases, así que se cortan por la hora de cada palabra, no por los silencios.
 
 «Español de España» en la ficha de un modelo no basta: Kokoro Alex y Gradium Sergio pronuncian la z como s. Se comprobó midiendo el brillo de una y otra. Sí distinguen: Gemini Algieba, Sulafat y Vindemiatrix (con la indicación de acento de Madrid) y xAI Luna y Perseus.
 
 ## Por hacer, en este orden
 
-1. Elegir la voz y probar las respiraciones en un iPhone, también con la pantalla bloqueada y con una pieza creada de música.
-2. **Meditación guiada:** el LLM escribe el guion, se revisa y se elige la voz antes de pagar. La voz se genera por partes y la app pone los silencios. Con la voz que gane la prueba. Por defecto, un LLM privado.
+1. Probar las respiraciones en un iPhone, también con la pantalla bloqueada y con una pieza creada de música.
+2. **Meditación guiada:** el LLM escribe el guion, se revisa y se elige la voz antes de pagar. La voz se genera por partes y la app pone los silencios. Con la misma voz, Algieba. Por defecto, un LLM privado.
 
 La clave de Venice se guarda solo en el dispositivo. Nunca va en este repositorio, que es público.

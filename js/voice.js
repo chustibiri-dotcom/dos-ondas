@@ -1,10 +1,10 @@
 // La guía de voz: un solo archivo con todas las frases, y dónde empieza y cuánto dura cada una, en segundos.
 import { SR } from './synth.js';
-export const phrases = { inicio: [0.2, 2.67], fin: [3.07, 3.46], 'i-suspiro': [6.73, 5.03], 'i-larga': [11.96, 3.81], 'i-pareja': [15.97, 3.31], 'i-cuadrada': [19.48, 4.61], 'i-r478': [24.29, 4.71], 'i-alterna': [29.2, 4.99], 'i-zumbido': [34.39, 4.41], 'i-activa': [39.0, 4.35], coge: [43.55, 0.85], mas: [44.6, 0.99], manten: [45.79, 0.84], suelta: [46.83, 0.82], espera: [47.85, 0.73], zumba: [48.78, 1.34], cogeizq: [50.32, 1.61], sueltader: [52.13, 1.48], cogeder: [53.81, 1.58], sueltaizq: [55.59, 1.52], seguido: [57.31, 1.84], vacia: [59.35, 1.42], n2: [60.97, 0.61], n3: [61.78, 0.69], n4: [62.67, 0.84], n5: [63.71, 0.91], n6: [64.82, 0.96], n7: [65.98, 0.75], n8: [66.93, 0.67] };
+export const phrases = { inicio: [0.2, 3.295], fin: [3.695, 3.43], 'i-suspiro': [7.325, 5.465], 'i-larga': [12.99, 4.72], 'i-pareja': [17.91, 3.895], 'i-cuadrada': [22.005, 5.865], 'i-r478': [28.07, 5.32], 'i-alterna': [33.59, 5.705], 'i-zumbido': [39.495, 5.005], 'i-activa': [44.7, 5.28], coge: [50.18, 1.105], mas: [51.485, 1.155], manten: [52.84, 0.965], suelta: [54.005, 1.0], espera: [55.205, 0.825], zumba: [56.23, 1.71], cogeizq: [58.14, 1.69], sueltader: [60.03, 1.565], cogeder: [61.795, 1.66], sueltaizq: [63.655, 1.595], seguido: [65.45, 2.21], vacia: [67.86, 1.95], n2: [70.01, 0.725], n3: [70.935, 0.67], n4: [71.805, 0.81], n5: [72.815, 0.9], n6: [73.915, 0.92], n7: [75.035, 0.84], n8: [76.075, 0.565] };
 export const lasts = k => phrases[k][1];
 let sprite;
 const load = () => sprite ??= (async () => {
-  const r = await fetch(new URL('../voz/luna.mp3', import.meta.url)); if (!r.ok) throw new Error('sin voz'); const c = new (globalThis.OfflineAudioContext ?? globalThis.webkitOfflineAudioContext)(1, SR, SR), bytes = await r.arrayBuffer();
+  const r = await fetch(new URL('../voz/guia.mp3', import.meta.url)); if (!r.ok) throw new Error('sin voz'); const c = new (globalThis.OfflineAudioContext ?? globalThis.webkitOfflineAudioContext)(1, SR, SR), bytes = await r.arrayBuffer();
   return (await new Promise((ok, no) => { const p = c.decodeAudioData(bytes, ok, no); p?.then?.(ok, no); })).getChannelData(0);
 })().catch(e => { sprite = null; throw e; });
 /** Coloca las frases de un ciclo en un bucle del mismo largo; lo que pase del final sigue por el principio. */
